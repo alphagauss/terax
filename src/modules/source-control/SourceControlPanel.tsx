@@ -1685,7 +1685,7 @@ const EntryRow = memo(function EntryRow({
           onFocusRow(entry.key);
           onOpenFileDiff(entry);
         }}
-        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left outline-none"
       >
         {iconUrl ? (
           <img
