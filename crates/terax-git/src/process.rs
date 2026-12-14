@@ -296,6 +296,17 @@ fn index_is_locked(output: &GitOutput) -> bool {
     })
 }
 
+/// 统一设置本地 Git 子进程的非交互环境变量。
+/// 不设置 `GCM_PROVIDER`，避免空字符串覆盖触发 Git Credential Manager 告警。
+fn apply_non_interactive_git_env(cmd: &mut Command) {
+    cmd.env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_ASKPASS", "")
+        .env("SSH_ASKPASS", "")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GCM_INTERACTIVE", "Never")
+        .env("LC_ALL", "C");
+}
+
 fn run_git_uncached<I, S>(
     workspace: &WorkspaceEnv,
     cwd: Option<&str>,
@@ -333,14 +344,8 @@ where
         });
     }
     let mut cmd = build_git_command(workspace, cwd, &args)?;
-    cmd.env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_ASKPASS", "")
-        .env("SSH_ASKPASS", "")
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GCM_INTERACTIVE", "Never")
-        .env("GCM_PROVIDER", "")
-        .env("LC_ALL", "C")
-        .stdin(Stdio::null())
+    apply_non_interactive_git_env(&mut cmd);
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     terax_core::modules::proc::hide_console(&mut cmd);
@@ -358,14 +363,8 @@ pub(super) fn run_git_network(
 ) -> Result<GitOutput> {
     let args: Vec<OsString> = args.iter().map(OsString::from).collect();
     let mut cmd = build_git_command(workspace, Some(path), &args)?;
-    cmd.env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_ASKPASS", "")
-        .env("SSH_ASKPASS", "")
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GCM_INTERACTIVE", "Never")
-        .env("GCM_PROVIDER", "")
-        .env("LC_ALL", "C")
-        .stdin(Stdio::null())
+    apply_non_interactive_git_env(&mut cmd);
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     terax_core::modules::proc::hide_console(&mut cmd);
@@ -589,6 +588,27 @@ fn build_git_command(
     Ok(cmd)
 }
 
+/// 规范化 Git 诊断输出，折叠 `--progress` 产生的独立回车覆写帧，使文本与终端可见输出一致。
+fn normalize_git_output(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let normalized = text.replace("\r\n", "\n");
+    normalized
+        .split('\n')
+        .map(|line| {
+            if !line.contains('\r') {
+                return line;
+            }
+            line.split('\r')
+                .rev()
+                .find(|segment| !segment.trim().is_empty())
+                .unwrap_or("")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+}
+
 pub fn ensure_success(output: &GitOutput, context: &'static str) -> Result<()> {
     if output.timed_out {
         return Err(GitError::TimedOut(context));
@@ -596,8 +616,8 @@ pub fn ensure_success(output: &GitOutput, context: &'static str) -> Result<()> {
     if output.exit_code == Some(0) {
         return Ok(());
     }
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = normalize_git_output(&output.stderr);
+    let stdout = normalize_git_output(&output.stdout);
     if let Some(err) = classify_auth_error(&stderr) {
         return Err(err);
     }
@@ -612,16 +632,33 @@ pub fn ensure_success(output: &GitOutput, context: &'static str) -> Result<()> {
 }
 
 fn classify_auth_error(stderr: &str) -> Option<GitError> {
+    const AUTH_PATTERNS: &[&str] = &[
+        "could not read username",
+        "could not read password",
+        "authentication failed",
+        "permission denied (publickey)",
+        "invalid credentials",
+    ];
     let lower = stderr.to_ascii_lowercase();
-    if lower.contains("could not read username")
-        || lower.contains("could not read password")
-        || lower.contains("authentication failed")
-        || lower.contains("permission denied (publickey)")
-        || lower.contains("invalid credentials")
-    {
-        return Some(GitError::AuthRequired(
-            stderr.lines().next().unwrap_or(stderr).to_string(),
-        ));
+    if AUTH_PATTERNS.iter().any(|pattern| lower.contains(pattern)) {
+        let matched = stderr
+            .lines()
+            .map(str::trim)
+            .find(|line| {
+                let line_lower = line.to_ascii_lowercase();
+                AUTH_PATTERNS
+                    .iter()
+                    .any(|pattern| line_lower.contains(pattern))
+            })
+            .or_else(|| {
+                stderr
+                    .lines()
+                    .map(str::trim)
+                    .find(|line| line.starts_with("fatal:") || line.starts_with("error:"))
+            })
+            .or_else(|| stderr.lines().map(str::trim).find(|line| !line.is_empty()))
+            .unwrap_or(stderr);
+        return Some(GitError::AuthRequired(matched.to_string()));
     }
     if lower.contains("host key verification failed") {
         return Some(GitError::HostKeyUnverified);
@@ -681,16 +718,74 @@ mod tests {
     #[cfg(windows)]
     use super::build_git_command;
     use super::{
-        index_is_locked, parse_git_version, prune_expired_availability_entries,
-        run_git_index_mutation, version_meets_minimum, Availability, AvailabilityCache,
-        AVAILABILITY_TTL,
+        apply_non_interactive_git_env, classify_auth_error, index_is_locked, normalize_git_output,
+        parse_git_version, prune_expired_availability_entries, run_git_index_mutation,
+        version_meets_minimum, Availability, AvailabilityCache, AVAILABILITY_TTL,
     };
+    use crate::errors::GitError;
     use crate::types::GitOutput;
     use std::collections::HashMap;
+    use std::ffi::OsStr;
     #[cfg(windows)]
     use std::ffi::OsString;
+    use std::process::Command;
     use std::time::{Duration, Instant};
     use terax_core::modules::workspace::WorkspaceEnv;
+
+    #[test]
+    fn non_interactive_git_env_disables_prompts_without_overriding_gcm_provider() {
+        let mut cmd = Command::new("git");
+        apply_non_interactive_git_env(&mut cmd);
+        let envs: HashMap<&OsStr, Option<&OsStr>> = cmd.get_envs().collect();
+        assert_eq!(
+            envs.get(OsStr::new("GIT_TERMINAL_PROMPT")),
+            Some(&Some(OsStr::new("0")))
+        );
+        assert_eq!(
+            envs.get(OsStr::new("GCM_INTERACTIVE")),
+            Some(&Some(OsStr::new("Never")))
+        );
+        assert_eq!(envs.get(OsStr::new("LC_ALL")), Some(&Some(OsStr::new("C"))));
+        assert!(!envs.contains_key(OsStr::new("GCM_PROVIDER")));
+    }
+
+    #[test]
+    fn normalize_git_output_collapses_carriage_return_progress_and_keeps_errors() {
+        let raw = concat!(
+            "Enumerating objects: 5, done.\r\n",
+            "Counting objects:  20% (1/5)\rCounting objects: 100% (5/5), done.\r\n",
+            "To http://example.com/repo.git\r\n",
+            " ! [rejected]        master -> master (fetch first)\r\n",
+            "error: failed to push some refs to 'http://example.com/repo.git'\r\n",
+        );
+        assert_eq!(
+            normalize_git_output(raw.as_bytes()),
+            concat!(
+                "Enumerating objects: 5, done.\n",
+                "Counting objects: 100% (5/5), done.\n",
+                "To http://example.com/repo.git\n",
+                " ! [rejected]        master -> master (fetch first)\n",
+                "error: failed to push some refs to 'http://example.com/repo.git'",
+            )
+        );
+    }
+
+    #[test]
+    fn classify_auth_error_picks_auth_line_instead_of_leading_warning() {
+        let stderr = concat!(
+            "warning: redirecting to https://example.com/repo.git/\n",
+            "fatal: Authentication failed for 'https://example.com/repo.git/'\n",
+        );
+        match classify_auth_error(stderr) {
+            Some(GitError::AuthRequired(detail)) => {
+                assert_eq!(
+                    detail,
+                    "fatal: Authentication failed for 'https://example.com/repo.git/'"
+                );
+            }
+            other => panic!("expected AuthRequired, got {other:?}"),
+        }
+    }
 
     #[test]
     fn index_lock_retry_only_matches_file_exists_for_the_index_lock() {

@@ -808,3 +808,34 @@ it("复制失败保持原位，重试成功后显示三秒确认且不新增错�
   });
   expect(button("errors.copy")).toBeDefined();
 });
+
+it("多行命令错误在预览中突出核心原因，展开和复制仍保留完整原始输出", async () => {
+  const raw = [
+    "git push failed:",
+    "To http://git.example.com/team/repo.git",
+    " ! [rejected]        master -> master (fetch first)",
+    "error: failed to push some refs to 'http://git.example.com/team/repo.git'",
+    "hint: Updates were rejected because the remote contains work that you do not",
+    "hint: have locally.",
+  ].join("\n");
+  await act(async () => {
+    root.render(<ErrorHost />);
+    reportError("推送失败", {
+      source: "D:/project/repo",
+      error: raw,
+    });
+  });
+  const preview = document.querySelector("[data-error-preview]");
+  expect(preview?.textContent).toBe(
+    [
+      "! [rejected] master -> master (fetch first)",
+      "error: failed to push some refs to 'http://git.example.com/team/repo.git'",
+    ].join("\n"),
+  );
+  await act(async () => button("errors.details").click());
+  expect(
+    document.querySelector("[data-error-host] pre")?.textContent,
+  ).toContain(raw);
+  await act(async () => button("errors.copy").click());
+  expect(mocks.copy).toHaveBeenCalledWith(expect.stringContaining(raw));
+});

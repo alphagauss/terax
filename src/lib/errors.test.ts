@@ -1,9 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   clearErrors,
+  copyableError,
   dismissError,
   elapseErrors,
   errorDetails,
+  errorPreview,
   errorStore,
   ignoreError,
   reportError,
@@ -154,4 +156,64 @@ it("诊断保留原因链但不包含密钥、请求正文或循环对象", () =
   expect(
     errorDetails({ message: "a".repeat(20000) }).length,
   ).toBeLessThanOrEqual(16000);
+});
+
+it("通用错误摘要跳过前置告警、传输目标和堆栈帧，且复制保留完整原始输出", () => {
+  const pushOutput = [
+    "git push failed:",
+    "warning: redirecting to http://git.example.com/team/repo.git/",
+    "To http://git.example.com/team/repo.git",
+    " ! [rejected]        master -> master (fetch first)",
+    "error: failed to push some refs to 'http://git.example.com/team/repo.git'",
+    "hint: Updates were rejected because the remote contains work that you do not",
+    "hint: have locally.",
+  ].join("\n");
+
+  expect(errorPreview(pushOutput)).toBe(
+    [
+      "! [rejected] master -> master (fetch first)",
+      "error: failed to push some refs to 'http://git.example.com/team/repo.git'",
+    ].join("\n"),
+  );
+  expect(errorPreview(pushOutput, 1)).toBe(
+    "! [rejected] master -> master (fetch first)",
+  );
+
+  const hookRejected = [
+    "git push failed:",
+    "Enumerating objects: 5, done.",
+    "Counting objects: 100% (5/5), done.",
+    "Total 3 (delta 2), reused 0 (delta 0)",
+    "remote: ========================================",
+    "remote: GitLab: You are not allowed to push code to protected branches.",
+    "To https://gitlab.example.com/team/repo.git",
+    " ! [remote rejected] main -> main (pre-receive hook declined)",
+    "error: failed to push some refs to 'https://gitlab.example.com/team/repo.git'",
+  ].join("\n");
+  expect(errorPreview(hookRejected)).toBe(
+    [
+      "remote: GitLab: You are not allowed to push code to protected branches.",
+      "! [remote rejected] main -> main (pre-receive hook declined)",
+    ].join("\n"),
+  );
+
+  const stackOutput = [
+    "Error: ENOENT: no such file or directory",
+    "    at Object.openSync (node:fs:581:18)",
+    "    at readFileSync (node:fs:457:35)",
+  ].join("\n");
+  expect(errorPreview(stackOutput)).toBe(
+    "Error: ENOENT: no such file or directory",
+  );
+
+  expect(errorPreview("warning: only warning output")).toBe(
+    "warning: only warning output",
+  );
+
+  reportError("推送失败", {
+    source: "D:/project/ie_service",
+    error: pushOutput,
+  });
+  const report = errorStore.getState().reports[0];
+  expect(copyableError(report)).toContain(pushOutput);
 });

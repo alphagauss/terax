@@ -19,6 +19,8 @@ export type ErrorReport = {
   identity?: string;
   title: string;
   source: string;
+  /** 调用方显式提供的人类可读说明；未提供时由卡片从 details 自动提取摘要。 */
+  summary?: string;
   details: string;
   timestamp: number;
   count: number;
@@ -202,10 +204,10 @@ export function reportError(title: string, options: ErrorOptions = {}): string {
   const timestamp = Date.now();
   const safeTitle = redactErrorText(title);
   const source = redactErrorText(options.source ?? "");
-  const details = [
-    options.description && redactErrorText(options.description),
-    errorDetails(options.error),
-  ]
+  const summary = options.description
+    ? redactErrorText(options.description) || undefined
+    : undefined;
+  const details = [summary, errorDetails(options.error)]
     .filter(Boolean)
     .join("\n")
     .slice(0, 16000);
@@ -224,6 +226,7 @@ export function reportError(title: string, options: ErrorOptions = {}): string {
     identity: options.identity,
     title: safeTitle,
     source,
+    summary,
     details,
     timestamp,
     count: (previous?.count ?? 0) + 1,
@@ -273,6 +276,92 @@ export function elapseErrors(
         expired.has(report.id) ? { ...report, visible: false } : report,
       ),
     }));
+}
+
+const STACK_FRAME_RE =
+  /^(?:at\s+(?:async\s+)?(?:.+\(.+\)|\S+:\d+|\S+\s*\()|File\s+"[^"]+",\s+line\s+\d+)/;
+const NOISE_LINE_RE =
+  /^(?:(?:warning|warn)\b[:\s]|(?:To|From)\s+\S+|(?:remote:\s*)?(?:(?:Enumerating|Counting|Compressing|Writing|Receiving|Resolving|Unpacking|Updating)\s+(?:objects|deltas|files)\b|Delta compression using\b|Total\s+\d+\s+\(delta\b))/i;
+const HINT_LINE_RE = /^(?:hint|note|help):/i;
+const GENERIC_REF_ERROR_RE = /^error:\s*failed to push some refs\b/i;
+const PRIMARY_ERROR_RE =
+  /^(?:!\s*\[[^\]]+\]|(?:remote:\s*)?(?:fatal|error|err!|panic)\s*:|(?:[A-Z][A-Za-z0-9]*Error|[A-Z][A-Za-z0-9]*Exception):)/i;
+const REMOTE_MESSAGE_RE = /^remote:\s*(.+)$/i;
+
+function isMeaningfulRemoteMessage(line: string): boolean {
+  const match = REMOTE_MESSAGE_RE.exec(line);
+  if (!match) return false;
+  return /[\p{L}\p{N}]/u.test(match[1]);
+}
+
+/**
+ * 从多行诊断输出中提取适合折叠卡片或单行提示阅读的关键错误摘要。
+ * 只用于展示预览；详情展开与复制仍使用完整的原始 details。
+ */
+export function errorPreview(details: string, maxLines = 2): string {
+  if (maxLines <= 0) return "";
+  const allLines = details
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => {
+      if (!line.includes("\r")) return line;
+      return (
+        line
+          .split("\r")
+          .reverse()
+          .find((segment) => segment.trim().length > 0) ?? ""
+      );
+    })
+    .map((line) => line.trim().replace(/\s{2,}/g, " "))
+    .filter(Boolean);
+  if (allLines.length === 0) return "";
+  if (allLines.length === 1) return allLines[0];
+
+  const withoutHeading = /:\s*$/.test(allLines[0])
+    ? allLines.slice(1)
+    : allLines;
+  const filtered = withoutHeading.filter((line) => !STACK_FRAME_RE.test(line));
+  const candidates = filtered.length > 0 ? filtered : allLines;
+
+  const high: string[] = [];
+  const secondary: string[] = [];
+  const neutral: string[] = [];
+  const hint: string[] = [];
+  const fallback: string[] = [];
+
+  for (const line of candidates) {
+    if (GENERIC_REF_ERROR_RE.test(line)) {
+      secondary.push(line);
+    } else if (
+      PRIMARY_ERROR_RE.test(line) ||
+      (!NOISE_LINE_RE.test(line) && isMeaningfulRemoteMessage(line))
+    ) {
+      high.push(line);
+    } else if (NOISE_LINE_RE.test(line)) {
+      fallback.push(line);
+    } else if (HINT_LINE_RE.test(line)) {
+      hint.push(line);
+    } else {
+      neutral.push(line);
+    }
+  }
+
+  let selected: string[];
+  if (high.length > 0) {
+    selected = high.slice(0, maxLines);
+    if (selected.length < maxLines && secondary.length > 0) {
+      selected.push(...secondary.slice(0, maxLines - selected.length));
+    }
+  } else if (secondary.length > 0) {
+    selected = secondary.slice(0, maxLines);
+  } else if (neutral.length > 0) {
+    selected = neutral.slice(0, maxLines);
+  } else if (hint.length > 0) {
+    selected = hint.slice(0, maxLines);
+  } else {
+    selected = (fallback.length > 0 ? fallback : allLines).slice(0, maxLines);
+  }
+  return selected.join("\n");
 }
 
 export function copyableError(report: ErrorReport): string {

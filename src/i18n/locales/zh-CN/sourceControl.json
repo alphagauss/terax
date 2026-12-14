@@ -6,6 +6,9 @@
     "fetchSuccess": "获取完成",
     "pullSuccess": "拉取完成",
     "pushSuccess": "推送完成",
+    "fetchFailed": "获取失败",
+    "pullFailed": "拉取失败",
+    "pushFailed": "推送失败",
     "cancel": "终止 Git 操作",
     "cancelling": "正在取消…",
     "cancelled": "操作已取消",
@@ -74,7 +77,8 @@
     "hint": "使用 {{shortcut}} 提交。",
     "placeholder": "消息（{{shortcut}} 提交）",
     "button": "提交",
-    "committing": "正在提交…"
+    "committing": "正在提交…",
+    "failed": "提交失败"
   },
   "push": {
     "unavailable": "当前无法推送。",

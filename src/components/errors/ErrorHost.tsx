@@ -28,6 +28,7 @@ import {
   clearErrors,
   dismissError,
   elapseErrors,
+  errorPreview,
   errorStore,
   ignoreError,
   setErrorHistoryOpen,
@@ -133,6 +134,8 @@ function ErrorCard({
       result === "copied" ? setTimeout(expireCopy, COPY_FEEDBACK_MS) : null;
   };
 
+  const preview = report.summary || errorPreview(report.details);
+
   return (
     <section
       ref={card}
@@ -219,12 +222,12 @@ function ErrorCard({
                 {report.source}
               </span>
             )}
-            {report.details && (
+            {preview && (
               <span
                 data-error-preview
-                className="mt-1 line-clamp-2 select-text break-words text-muted-foreground"
+                className="mt-1 line-clamp-2 select-text whitespace-pre-line break-words text-muted-foreground"
               >
-                {report.details}
+                {preview}
               </span>
             )}
           </div>

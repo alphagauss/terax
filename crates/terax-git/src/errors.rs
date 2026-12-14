@@ -90,6 +90,8 @@ impl Display for GitError {
             GitError::CommandFailed { context, detail } => {
                 if detail.is_empty() {
                     write!(f, "{context}")
+                } else if detail.contains('\n') {
+                    write!(f, "{context}:\n{detail}")
                 } else {
                     write!(f, "{context}: {detail}")
                 }
@@ -137,6 +139,13 @@ mod tests {
     fn command_failed_without_detail_omits_the_colon() {
         let err = GitError::command("git status", "");
         assert_eq!(err.to_string(), "git status");
+    }
+
+    #[test]
+    fn command_failed_with_multiline_detail_starts_output_on_new_line() {
+        let detail = "To https://example.com/repo.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to 'https://example.com/repo.git'";
+        let err = GitError::command("git push failed", detail);
+        assert_eq!(err.to_string(), format!("git push failed:\n{detail}"));
     }
 
     #[test]

@@ -6,6 +6,9 @@
     "fetchSuccess": "Fetch completed",
     "pullSuccess": "Pull completed",
     "pushSuccess": "Push completed",
+    "fetchFailed": "Fetch failed",
+    "pullFailed": "Pull failed",
+    "pushFailed": "Push failed",
     "cancel": "Cancel Git operation",
     "cancelling": "Cancelling…",
     "cancelled": "Operation cancelled",
@@ -74,7 +77,8 @@
     "hint": "Commit with {{shortcut}}.",
     "placeholder": "Message ({{shortcut}} to commit)",
     "button": "Commit",
-    "committing": "Committing…"
+    "committing": "Committing…",
+    "failed": "Commit failed"
   },
   "push": {
     "unavailable": "Push is unavailable right now.",

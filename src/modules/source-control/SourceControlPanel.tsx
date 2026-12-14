@@ -104,7 +104,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { reportError } from "@/lib/errors";
+import { errorPreview, reportError } from "@/lib/errors";
 import { RepositoryDiffStats } from "./RepositoryDiffStats";
 
 type Props = {
@@ -689,7 +689,10 @@ function SourceControlViewContainerComponent({
     if (scm.actionError)
       return { tone: "error", message: scm.actionError } as const;
     if (scm.remoteError)
-      return { tone: "error", message: scm.remoteError } as const;
+      return {
+        tone: "error",
+        message: errorPreview(scm.remoteError, 1) || scm.remoteError,
+      } as const;
     if (scm.actionMessage)
       return { tone: "success", message: scm.actionMessage } as const;
     if (remoteOperation?.phase === "success")
@@ -737,12 +740,24 @@ function SourceControlViewContainerComponent({
   }, [refreshSourceControl]);
 
   const handleFetch = useCallback(async () => {
-    await sourceControl.runRemoteAction("fetch");
-  }, [sourceControl]);
+    const result = await sourceControl.runRemoteAction("fetch");
+    if (result?.error) {
+      reportError(t("remote.fetchFailed"), {
+        error: result.error,
+        source: scm.repo?.repoRoot,
+      });
+    }
+  }, [scm.repo?.repoRoot, sourceControl, t]);
 
-  const handlePull = useCallback(() => {
-    void sourceControl.runRemoteAction("pull");
-  }, [sourceControl]);
+  const handlePull = useCallback(async () => {
+    const result = await sourceControl.runRemoteAction("pull");
+    if (result?.error) {
+      reportError(t("remote.pullFailed"), {
+        error: result.error,
+        source: scm.repo?.repoRoot,
+      });
+    }
+  }, [scm.repo?.repoRoot, sourceControl, t]);
 
   const groups = useMemo(
     () =>

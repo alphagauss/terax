@@ -485,7 +485,7 @@ export function useSourceControlPanel(
       );
       await refreshRepository();
     } catch (error) {
-      reportError(t("common:errors.operationFailed"), {
+      reportError(t("commit.failed"), {
         error,
         source: repo.repoRoot,
       });
@@ -508,7 +508,7 @@ export function useSourceControlPanel(
     setActionError(null);
     const result = await runRemoteAction("push");
     if (result.error) {
-      reportError(t("common:errors.operationFailed"), {
+      reportError(t("remote.pushFailed"), {
         error: result.error,
         source: repo.repoRoot,
       });
