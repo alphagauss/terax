@@ -204,13 +204,7 @@ export function MarkdownTable({
       {...props}
       ref={expanded ? undefined : tableRef}
       data-streamdown="table"
-      className={cn(
-        "w-full",
-        expanded
-          ? "border-collapse border border-border"
-          : "divide-y divide-border",
-        className,
-      )}
+      className={cn("w-full", className)}
     >
       {children}
     </table>
@@ -223,13 +217,10 @@ export function MarkdownTable({
         setFullscreen(open);
       }}
     >
-      <div
-        className="my-4 flex flex-col gap-2 rounded-lg border border-border bg-sidebar p-2"
-        data-streamdown="table-wrapper"
-      >
+      <div data-streamdown="table-wrapper">
         {actions()}
         <div
-          className="overflow-auto rounded-md border border-border bg-background"
+          className="overflow-auto"
           data-markdown-table-scroll={maxHeight ? "" : undefined}
           style={{ maxHeight }}
         >
@@ -246,7 +237,10 @@ export function MarkdownTable({
           {t("table.viewFullscreen")}
         </DialogTitle>
         {actions(true)}
-        <div className="min-h-0 flex-1 overflow-auto [&_thead]:sticky [&_thead]:top-0 [&_thead]:z-10">
+        <div
+          className="markdown-content min-h-0 flex-1 overflow-auto"
+          data-markdown-table-scroll=""
+        >
           {table(true)}
         </div>
       </DialogContent>

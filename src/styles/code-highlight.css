@@ -1,14 +1,13 @@
-/* Token palette for Lezer `classHighlighter` output (chat code blocks).
- * Class names follow @lezer/highlight defaults: tok-keyword, tok-string, etc.
- * Light/dark split through the existing `.dark` variant. */
+/* 代码块语法高亮配色，对应 @lezer/highlight 默认类名（tok-*）。
+ * 明暗变量仅在根节点切换并向下继承，避免用后代通配符污染整棵 DOM 树。 */
 
 :root {
   --tok-keyword: oklch(0.45 0.15 270);
   --tok-name: oklch(0.32 0.05 250);
-  --tok-type: oklch(0.55 0.13 200);
+  --tok-type: oklch(0.48 0.13 200);
   --tok-property: oklch(0.42 0.13 25);
-  --tok-operator: oklch(0.55 0.04 250);
-  --tok-comment: oklch(0.55 0.02 250);
+  --tok-operator: oklch(0.52 0.04 250);
+  --tok-comment: oklch(0.52 0.02 250);
   --tok-string: oklch(0.48 0.13 150);
   --tok-number: oklch(0.52 0.14 50);
   --tok-bool: oklch(0.52 0.15 30);
@@ -22,13 +21,13 @@
   --tok-invalid: oklch(0.55 0.22 25);
 }
 
-:is(.dark *) {
+.dark {
   --tok-keyword: oklch(0.78 0.13 305);
   --tok-name: oklch(0.92 0.01 250);
   --tok-type: oklch(0.83 0.11 200);
   --tok-property: oklch(0.82 0.1 25);
   --tok-operator: oklch(0.72 0.03 250);
-  --tok-comment: oklch(0.6 0.02 250);
+  --tok-comment: oklch(0.66 0.02 250);
   --tok-string: oklch(0.82 0.12 145);
   --tok-number: oklch(0.82 0.13 60);
   --tok-bool: oklch(0.82 0.14 30);
@@ -97,16 +96,9 @@
 }
 
 .tok-function,
-.tok-function.tok-variableName,
-.tok-function.tok-definition.tok-variableName,
 .tok-macroName {
   color: var(--tok-name);
   font-weight: 500;
-}
-
-.tok-definition.tok-variableName,
-.tok-local.tok-variableName {
-  color: var(--tok-name);
 }
 
 .tok-operator,

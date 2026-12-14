@@ -556,7 +556,7 @@ export const MarkdownDocumentRenderer = forwardRef<
               <ProgressiveBlockContext.Provider value={progressiveContext}>
                 <Streamdown
                   key={mode}
-                  className="markdown-content select-text [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+                  className="markdown-content select-text"
                   components={markdownComponents}
                   plugins={streamdownPlugins}
                   rehypePlugins={rehypePlugins}
@@ -575,7 +575,7 @@ export const MarkdownDocumentRenderer = forwardRef<
               <Streamdown
                 key={mode}
                 tableMaxHeight="none"
-                className="markdown-content select-text [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+                className="markdown-content select-text"
                 components={markdownComponents}
                 plugins={streamdownPlugins}
                 rehypePlugins={rehypePlugins}

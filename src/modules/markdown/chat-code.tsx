@@ -166,7 +166,7 @@ export function ChatCodeBlock({
 
 function GeneratingPlaceholder({ label }: { label: string }) {
   return (
-    <div className="not-prose my-2 flex items-center gap-2 rounded-lg border border-border/50 bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+    <div className="my-2 flex items-center gap-2 rounded-lg border border-border/50 bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
       <span className="inline-block size-1.5 animate-pulse rounded-full bg-muted-foreground/60" />
       <Shimmer as="span">
         {label === "text" ? "Generating code…" : `Generating ${label}…`}
@@ -417,7 +417,7 @@ function BlockChrome({
   children: React.ReactNode;
 }) {
   return (
-    <div data-markdown-code-block className="not-prose overflow-hidden">
+    <div data-markdown-code-block className="overflow-hidden">
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-[11px] text-muted-foreground">
           {label}
@@ -480,13 +480,14 @@ const HighlightedPre = memo(function HighlightedPre({
     <pre className="text-foreground">
       {nodes.map((node, i) =>
         node.kind === "break" ? (
+          "\n"
+        ) : node.cls ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: 高亮节点是无状态文本，随整段代码重新生成。
-          <span key={i}>{"\n"}</span>
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: 高亮节点是无状态文本，随整段代码重新生成。
-          <span key={i} className={node.cls || undefined}>
+          <span key={i} className={node.cls}>
             {node.value}
           </span>
+        ) : (
+          node.value
         ),
       )}
     </pre>

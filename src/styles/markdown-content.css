@@ -1,55 +1,57 @@
+/* 文档与会话共用的 Markdown 排版样式，颜色统一引用主题语义变量。 */
+
 .markdown-content {
+  --md-surface-bg: var(--background);
+  --md-border: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --md-surface: color-mix(in srgb, var(--foreground) 4%, transparent);
+  --md-surface-strong: color-mix(in srgb, var(--foreground) 8%, transparent);
   color: var(--foreground);
   font-size: 14px;
   line-height: 22px;
   overflow-wrap: break-word;
 }
 
+/* 深色模式下的会话正文底色为 sidebar，浮层工具栏和吸顶表头随之对齐。 */
+.dark .markdown-content-chat {
+  --md-surface-bg: var(--sidebar);
+}
+
 .markdown-content p {
   margin: 0 0 16px;
 }
 
-.markdown-content
-  :is(
-    [data-streamdown="heading-1"],
-    [data-streamdown="heading-2"],
-    [data-streamdown="heading-3"],
-    [data-streamdown="heading-4"],
-    [data-streamdown="heading-5"],
-    [data-streamdown="heading-6"]
-  ) {
+.markdown-content :is(h1, h2, h3, h4, h5, h6) {
   margin: 24px 0 16px;
   font-weight: 600;
   line-height: 1.25;
 }
 
-.markdown-content [data-streamdown="heading-1"] {
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--foreground) 18%, transparent);
+.markdown-content :is(h1, h2) {
+  border-bottom: 1px solid var(--md-border);
+  padding-bottom: 0.3em;
+}
+
+.markdown-content h1 {
   font-size: 2em;
-  padding-bottom: 0.3em;
 }
 
-.markdown-content [data-streamdown="heading-2"] {
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--foreground) 18%, transparent);
+.markdown-content h2 {
   font-size: 1.5em;
-  padding-bottom: 0.3em;
 }
 
-.markdown-content [data-streamdown="heading-3"] {
+.markdown-content h3 {
   font-size: 1.25em;
 }
 
-.markdown-content [data-streamdown="heading-4"] {
+.markdown-content h4 {
   font-size: 1em;
 }
 
-.markdown-content [data-streamdown="heading-5"] {
+.markdown-content h5 {
   font-size: 0.875em;
 }
 
-.markdown-content [data-streamdown="heading-6"] {
+.markdown-content h6 {
   font-size: 0.85em;
   color: var(--muted-foreground);
 }
@@ -58,75 +60,51 @@
   margin-bottom: 8px;
 }
 
-.markdown-content-chat
-  :is(
-    [data-streamdown="heading-1"],
-    [data-streamdown="heading-2"],
-    [data-streamdown="heading-3"],
-    [data-streamdown="heading-4"],
-    [data-streamdown="heading-5"],
-    [data-streamdown="heading-6"]
-  ) {
+.markdown-content-chat :is(h1, h2, h3, h4, h5, h6) {
   margin: 12px 0 6px;
   border-bottom: 0;
   padding-bottom: 0;
 }
 
-.markdown-content-chat [data-streamdown="heading-1"] {
+.markdown-content-chat h1 {
   font-size: 20px;
 }
 
-.markdown-content-chat [data-streamdown="heading-2"] {
+.markdown-content-chat h2 {
   font-size: 18px;
 }
 
-.markdown-content-chat [data-streamdown="heading-3"] {
+.markdown-content-chat h3 {
   font-size: 16px;
 }
 
-.markdown-content-chat
-  :is(
-    [data-streamdown="heading-4"],
-    [data-streamdown="heading-5"],
-    [data-streamdown="heading-6"]
-  ) {
+.markdown-content-chat :is(h4, h5, h6) {
   font-size: 1em;
 }
 
-.markdown-content
-  :is([data-streamdown="ordered-list"], [data-streamdown="unordered-list"]) {
+.markdown-content :is(ul, ol) {
   margin: 0 0 0.7em;
   padding-left: 2em;
   list-style-position: outside;
 }
 
-.markdown-content [data-streamdown="list-item"] {
-  padding-block: 0;
+.markdown-content ul {
+  list-style-type: disc;
 }
 
-.markdown-content
-  [data-streamdown="list-item"]
-  + [data-streamdown="list-item"] {
-  margin-top: 4px;
+.markdown-content :is(ul, ol) ul {
+  list-style-type: circle;
 }
 
-.markdown-content [data-streamdown="list-item"] > p {
-  margin-bottom: 8px;
+.markdown-content :is(ul, ol) :is(ul, ol) ul {
+  list-style-type: square;
 }
 
-.markdown-content [data-streamdown="list-item"] > p:last-child {
-  margin-bottom: 0;
+.markdown-content ol {
+  list-style-type: decimal;
 }
 
-.markdown-content
-  :is([data-streamdown="ordered-list"], [data-streamdown="unordered-list"])
-  :is([data-streamdown="ordered-list"], [data-streamdown="unordered-list"]) {
-  margin-top: 4px;
-  margin-bottom: 0;
-}
-
-.markdown-content ol ol,
-.markdown-content ul ol {
+.markdown-content :is(ol, ul) ol {
   list-style-type: lower-roman;
 }
 
@@ -134,14 +112,68 @@
   list-style-type: lower-alpha;
 }
 
+.markdown-content :is(ul, ol) :is(ul, ol) {
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+.markdown-content li {
+  padding-block: 0;
+}
+
+.markdown-content li + li {
+  margin-top: 4px;
+}
+
+.markdown-content li > p {
+  margin-bottom: 8px;
+}
+
+.markdown-content li > p:last-child {
+  margin-bottom: 0;
+}
+
 .markdown-content .task-list-item {
   list-style-type: none;
 }
 
-.markdown-content .task-list-item > input[type="checkbox"] {
-  margin: 0 0.5em 0 -1.4em;
-  vertical-align: -0.1em;
-  accent-color: var(--primary);
+/* 原生 disabled 复选框会忽略 accent-color 并在深色背景下灰化，用纯 CSS 绘制以保证深浅主题区分度。 */
+.markdown-content
+  :is(.task-list-item, .task-list-item > p:first-child)
+  > input[type="checkbox"] {
+  position: relative;
+  display: inline-block;
+  appearance: none;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.5em 0 -1.5em;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 3.5px;
+  background: transparent;
+  vertical-align: -0.15em;
+  opacity: 1;
+  cursor: default;
+}
+
+.markdown-content
+  :is(.task-list-item, .task-list-item > p:first-child)
+  > input[type="checkbox"]:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.markdown-content
+  :is(.task-list-item, .task-list-item > p:first-child)
+  > input[type="checkbox"]:checked::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.32em;
+  height: 0.56em;
+  border-right: 1.8px solid var(--primary-foreground);
+  border-bottom: 1.8px solid var(--primary-foreground);
+  transform: translate(-50%, -60%) rotate(45deg);
 }
 
 .markdown-content [data-streamdown="link"] {
@@ -153,21 +185,21 @@
   text-decoration: underline;
 }
 
-.markdown-content [data-streamdown="blockquote"] {
+.markdown-content blockquote {
   margin: 0 0 16px;
-  border-left: 5px solid color-mix(in srgb, var(--foreground) 28%, transparent);
+  border-left: 4px solid color-mix(in srgb, var(--foreground) 28%, transparent);
   border-radius: 2px;
-  padding: 0 16px 0 10px;
+  padding: 0 16px 0 12px;
   color: var(--muted-foreground);
   font-style: normal;
 }
 
 .markdown-content .markdown-alert {
-  --markdown-alert-color: var(--primary);
+  --markdown-alert-color: var(--info);
   margin: 0 0 16px;
   border-left: 4px solid var(--markdown-alert-color);
   border-radius: 2px;
-  background: color-mix(in srgb, var(--markdown-alert-color) 7%, transparent);
+  background: color-mix(in srgb, var(--markdown-alert-color) 10%, transparent);
   padding: 8px 14px;
 }
 
@@ -182,15 +214,19 @@
 }
 
 .markdown-content .markdown-alert-tip {
-  --markdown-alert-color: #2da44e;
+  --markdown-alert-color: var(--success);
 }
 
 .markdown-content .markdown-alert-important {
   --markdown-alert-color: #8250df;
 }
 
+.dark .markdown-content .markdown-alert-important {
+  --markdown-alert-color: #a371f7;
+}
+
 .markdown-content .markdown-alert-warning {
-  --markdown-alert-color: #bf8700;
+  --markdown-alert-color: var(--warning);
 }
 
 .markdown-content .markdown-alert-caution {
@@ -199,7 +235,7 @@
 
 .markdown-content kbd {
   display: inline-block;
-  border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
+  border: 1px solid var(--md-border);
   border-bottom-width: 2px;
   border-radius: 4px;
   background: var(--muted);
@@ -254,7 +290,7 @@
 
 .markdown-content [data-footnotes] {
   margin-top: 24px;
-  border-top: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent);
+  border-top: 1px solid var(--md-border);
   padding-top: 8px;
   color: var(--muted-foreground);
   font-size: 12px;
@@ -277,21 +313,20 @@
   font-family: var(--font-mono);
 }
 
-.markdown-content [data-streamdown="horizontal-rule"] {
+.markdown-content hr {
   height: 1px;
   margin: 24px 0;
   border: 0;
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--foreground) 18%, transparent);
+  border-bottom: 1px solid var(--md-border);
 }
 
-.markdown-content-chat [data-streamdown="horizontal-rule"] {
+.markdown-content-chat hr {
   margin: 12px 0;
 }
 
 .markdown-content [data-streamdown="inline-code"] {
   border-radius: 4px;
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  background: var(--md-surface-strong);
   padding: 0.1em 0.35em;
   color: inherit;
   font-family: var(--font-mono);
@@ -304,9 +339,9 @@
 .markdown-content [data-markdown-code-block] {
   position: relative;
   margin: 16px 0;
-  border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent);
+  border: 1px solid var(--md-border);
   border-radius: 5px;
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  background: var(--md-surface);
 }
 
 .markdown-content
@@ -320,9 +355,9 @@
   right: 6px;
   z-index: 20;
   gap: 2px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  border: 1px solid var(--md-border);
   border-radius: 5px;
-  background: color-mix(in srgb, var(--background) 92%, transparent);
+  background: color-mix(in srgb, var(--md-surface-bg) 92%, transparent);
   padding: 2px 4px;
   color: var(--muted-foreground);
   opacity: 0;
@@ -343,10 +378,6 @@
   pointer-events: auto;
 }
 
-.markdown-content [data-markdown-code-block] > :last-child {
-  overflow-x: auto;
-}
-
 .markdown-content [data-markdown-code-block] pre {
   margin: 0;
   min-width: max-content;
@@ -360,68 +391,52 @@
 
 .markdown-content [data-streamdown="table-wrapper"] {
   position: relative;
-  display: block;
   margin: 16px 0;
   padding: 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
 }
 
-.markdown-content [data-streamdown="table-wrapper"] > div:last-child {
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-}
-
-.markdown-content [data-streamdown="table"] {
+.markdown-content table {
   width: 100%;
   margin: 0;
   border-collapse: collapse;
 }
 
-.markdown-content [data-streamdown="table-header"] {
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+.markdown-content thead {
+  background: var(--md-surface-strong);
 }
 
-.markdown-content
-  [data-markdown-table-scroll]
-  [data-streamdown="table-header"] {
+.markdown-content [data-markdown-table-scroll] thead,
+.markdown-content[data-markdown-table-scroll] thead {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
+  background: color-mix(in srgb, var(--foreground) 8%, var(--md-surface-bg));
 }
 
-.markdown-content
-  :is([data-streamdown="table-header-cell"], [data-streamdown="table-cell"]) {
+.markdown-content :is(th, td) {
   padding: 5px 10px;
   font-size: 14px;
   line-height: 22px;
   white-space: normal;
 }
 
-.markdown-content [data-streamdown="table-header-cell"] {
+.markdown-content th {
   border-bottom: 1px solid
-    color-mix(in srgb, var(--foreground) 38%, transparent);
+    color-mix(in srgb, var(--foreground) 34%, transparent);
   font-weight: 600;
+  text-align: left;
 }
 
-.markdown-content
-  [data-streamdown="table-row"]
-  + [data-streamdown="table-row"]
-  [data-streamdown="table-cell"] {
-  border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+.markdown-content tbody tr {
+  border-bottom: 0;
 }
 
-.markdown-content [data-streamdown="table-body"] [data-streamdown="table-row"] {
-  transition: background-color var(--dur-feedback) var(--ease-standard);
+.markdown-content tbody tr + tr td {
+  border-top: 1px solid var(--md-border);
 }
 
-.markdown-content
-  [data-streamdown="table-body"]
-  [data-streamdown="table-row"]:hover {
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+.markdown-content tbody tr:hover {
+  background: var(--md-surface);
 }
 
 .markdown-content [data-markdown-mermaid-viewport] svg {
@@ -455,15 +470,5 @@
   .markdown-content [data-sd-animate],
   .markdown-content [data-sd-animate-marker]::marker {
     animation: none;
-  }
-
-  .markdown-content
-    :where(
-      [data-markdown-code-block] > :first-child,
-      [data-streamdown="table-wrapper"] > div:first-child:not(:last-child),
-      [data-markdown-visual-toolbar],
-      [data-streamdown="table-row"]
-    ) {
-    transition: none;
   }
 }
