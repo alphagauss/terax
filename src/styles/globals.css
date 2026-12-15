@@ -305,6 +305,10 @@ html[data-sidebar-dragging="true"] [data-sidebar-navigation-viewport] {
   }
   html {
     @apply font-sans;
+    font-variant-ligatures: none;
+    font-feature-settings:
+      "liga" 0,
+      "calt" 0;
   }
   button:enabled {
     cursor: pointer;
