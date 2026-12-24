@@ -8,8 +8,9 @@ import { cn } from "@/lib/utils";
 import type { MarkdownOutlineItem } from "@/modules/markdown/lib/outline";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
 
-const OUTLINE_ROW_HEIGHT = 28;
+const OUTLINE_ROW_HEIGHT = 30;
 
 type Props = {
   items: readonly MarkdownOutlineItem[];
@@ -23,6 +24,7 @@ type Props = {
  * 负责虚拟化标题行、跟随当前阅读位置并处理标题跳转，不持有正文滚动状态。
  */
 export function MarkdownOutlinePanel({ items, activeId, onSelect }: Props) {
+  const { t } = useTranslation("markdown");
   const navRef = useRef<HTMLElement>(null);
   const baseLevel = useMemo(
     () => items.reduce((lowest, item) => Math.min(lowest, item.level), 6),
@@ -56,13 +58,13 @@ export function MarkdownOutlinePanel({ items, activeId, onSelect }: Props) {
       className="flex h-full min-h-0 flex-col contain-paint bg-sidebar"
     >
       <div className="flex h-12 shrink-0 items-center border-b border-border/60 px-3">
-        <span className="truncate text-xs font-medium text-foreground">
-          Outline
+        <span className="truncate text-[13px] font-semibold text-sidebar-foreground">
+          {t("outline.title")}
         </span>
       </div>
       <nav
         ref={navRef}
-        aria-label="Document headings"
+        aria-label={t("outline.navLabel")}
         className="app-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]"
       >
         <div
@@ -75,6 +77,8 @@ export function MarkdownOutlinePanel({ items, activeId, onSelect }: Props) {
           {virtualizer.getVirtualItems().map((virtualRow) => {
             const item = items[virtualRow.index];
             if (!item) return null;
+            const depth = item.level - baseLevel;
+            const active = activeId === item.id;
             return (
               <div
                 key={virtualRow.key}
@@ -91,17 +95,21 @@ export function MarkdownOutlinePanel({ items, activeId, onSelect }: Props) {
                   <button
                     aria-label={item.title}
                     type="button"
-                    aria-current={activeId === item.id ? "location" : undefined}
+                    aria-current={active ? "location" : undefined}
+                    data-active={active || undefined}
+                    data-top-level={depth === 0 || undefined}
                     onClick={() => onSelect(item)}
                     className={cn(
-                      "mx-2 h-7 w-[calc(100%-1rem)] truncate rounded-md pr-2 text-left text-xs leading-7 transition-colors",
-                      "hover:bg-interactive-hover hover:text-foreground",
-                      activeId === item.id
-                        ? "bg-interactive-active font-semibold text-foreground"
-                        : "font-normal text-muted-foreground",
+                      "markdown-outline-item relative mx-2 h-[28px] w-[calc(100%-1rem)] truncate rounded-md pr-2.5 text-left text-[13px] leading-[28px] transition-colors",
+                      "hover:bg-interactive-hover",
+                      active
+                        ? "font-semibold before:absolute before:inset-y-1.5 before:left-0 before:w-[2.5px] before:rounded-full before:bg-primary"
+                        : depth === 0
+                          ? "font-medium"
+                          : "font-normal",
                     )}
                     style={{
-                      paddingLeft: `${8 + (item.level - baseLevel) * 10}px`,
+                      paddingLeft: `${10 + depth * 12}px`,
                     }}
                   >
                     {item.title}

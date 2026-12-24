@@ -179,4 +179,32 @@ describe("applyTheme", () => {
       document.documentElement.style.getPropertyValue("--editor-git-modified"),
     ).toBe("dark-blue");
   });
+
+  it("syncs readonly code highlight variables from the active editor palette", () => {
+    const theme: Theme = {
+      id: "code-tokens",
+      name: "Code Tokens",
+      variants: {
+        dark: {
+          editor: {
+            ...darkModernVariant.editor,
+            keyword: "#112233",
+            function: "#445566",
+            string: "#778899",
+          },
+        },
+      },
+    };
+    const style = document.documentElement.style;
+
+    applyTheme(theme, "dark");
+    expect(style.getPropertyValue("--tok-keyword")).toBe("#112233");
+    expect(style.getPropertyValue("--tok-function")).toBe("#445566");
+    expect(style.getPropertyValue("--tok-string")).toBe("#778899");
+
+    clearTheme();
+    expect(style.getPropertyValue("--tok-keyword")).toBe("");
+    expect(style.getPropertyValue("--tok-function")).toBe("");
+    expect(style.getPropertyValue("--tok-string")).toBe("");
+  });
 });

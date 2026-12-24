@@ -8,6 +8,10 @@ import type { Extension } from "@codemirror/state";
 import { tags as t } from "@lezer/highlight";
 import { createTheme } from "@uiw/codemirror-themes";
 
+function mixForeground(palette: EditorPalette, percent: number): string {
+  return `color-mix(in srgb, ${palette.foreground} ${percent}%, ${palette.background})`;
+}
+
 /** 使用指定明暗模式构建 CodeMirror 主题扩展。 */
 export function createEditorThemeExtension(
   palette: EditorPalette,
@@ -104,8 +108,18 @@ export function createEditorThemeExtension(
       },
       { tag: [t.emphasis], fontStyle: "italic" },
       { tag: [t.strong], fontWeight: "bold" },
+      {
+        tag: [t.strikethrough],
+        textDecoration: "line-through",
+        color: mixForeground(palette, 64),
+      },
+      { tag: [t.monospace], color: palette.string },
+      { tag: [t.quote], color: mixForeground(palette, 76) },
+      { tag: [t.contentSeparator], color: mixForeground(palette, 55) },
       { tag: [t.invalid], color: palette.invalid },
-      { tag: [t.meta, t.processingInstruction], color: palette.comment },
+      { tag: [t.meta], color: palette.comment },
+      // Markdown 语法标记（#、**、-、`、> 等）使用前景色混色，避免套用注释色导致发绿或深色对比度过低。
+      { tag: [t.processingInstruction], color: mixForeground(palette, 66) },
     ],
   });
 }

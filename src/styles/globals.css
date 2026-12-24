@@ -252,8 +252,8 @@ html[data-sidebar-dragging="true"] [data-sidebar-navigation-viewport] {
   --ring: #0078d4;
   --interactive-hover: rgba(204, 204, 204, 0.09);
   --interactive-active: rgba(204, 204, 204, 0.13);
-  --search-match-background: #a88e12;
-  --search-current-match-background: #ce7618;
+  --search-match-background: #5e4c0b;
+  --search-current-match-background: #8c470b;
   --git-modified: #e2c08d;
   --git-added: #81b88b;
   --git-untracked: #73c991;

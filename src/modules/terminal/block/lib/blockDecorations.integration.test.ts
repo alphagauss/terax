@@ -27,7 +27,9 @@ it("块搜索切换主题时保留随滚动移动的标记，并释放旧装饰"
     const oldDisposed = vi.fn();
     oldDecoration?.onDispose(oldDisposed);
     const marker = decorate.mock.calls[0][0].marker;
-    expect(decorate.mock.calls[0][0].backgroundColor).toBe("#ce7618");
+    expect(decorate.mock.calls[0][0].backgroundColor).toBe(
+      modern.variants.dark?.colors?.searchCurrentMatchBackground,
+    );
     expect(decorate.mock.calls[0][0].layer).toBe("top");
     blocks.refreshSearchTheme();
     expect(decorate).toHaveBeenCalledOnce();
@@ -45,7 +47,8 @@ it("块搜索切换主题时保留随滚动移动的标记，并释放旧装饰"
       x: 0,
       width: 3,
       layer: "top",
-      backgroundColor: "#ffa84d",
+      backgroundColor:
+        modern.variants.light?.colors?.searchCurrentMatchBackground,
     });
     expect(scroll).not.toHaveBeenCalled();
     expect(

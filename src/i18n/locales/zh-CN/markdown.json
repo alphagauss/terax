@@ -1,5 +1,7 @@
 {
   "outline": {
+    "title": "大纲",
+    "navLabel": "文档标题导航",
     "collapse": "收起大纲",
     "expand": "展开大纲",
     "tooNarrow": "文档面板过窄"

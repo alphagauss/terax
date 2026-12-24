@@ -183,7 +183,10 @@ function MermaidCode({
   documentContext: boolean;
 }) {
   const isIncomplete = useIsCodeFenceIncomplete();
-  const { resolvedMode } = useTheme();
+  const { resolvedMode, themeId, customThemes } = useTheme();
+  // 只有文档上下文读取主题 CSS 变量，聊天模式只在明暗模式变化时重绘。
+  const docThemeId = documentContext ? themeId : null;
+  const docCustomThemes = documentContext ? customThemes : null;
   const [state, setState] = useState<
     | { kind: "waiting" }
     | { kind: "loading" }
@@ -202,6 +205,8 @@ function MermaidCode({
     }
 
     const id = `terax-mermaid-${++mermaidRenderId}`;
+    void docThemeId;
+    void docCustomThemes;
     void loadMermaid()
       .then((mermaid) => {
         mermaid.initialize(mermaidConfig(resolvedMode, documentContext));
@@ -220,7 +225,14 @@ function MermaidCode({
     return () => {
       cancelled = true;
     };
-  }, [code, documentContext, isIncomplete, resolvedMode]);
+  }, [
+    code,
+    docCustomThemes,
+    docThemeId,
+    documentContext,
+    isIncomplete,
+    resolvedMode,
+  ]);
 
   if (documentContext && state.kind === "ready") {
     return <MermaidViewport key={state.svg} svg={state.svg} />;

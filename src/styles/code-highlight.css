@@ -4,6 +4,7 @@
 :root {
   --tok-keyword: oklch(0.45 0.15 270);
   --tok-name: oklch(0.32 0.05 250);
+  --tok-function: oklch(0.42 0.12 75);
   --tok-type: oklch(0.48 0.13 200);
   --tok-property: oklch(0.42 0.13 25);
   --tok-operator: oklch(0.52 0.04 250);
@@ -24,6 +25,7 @@
 .dark {
   --tok-keyword: oklch(0.78 0.13 305);
   --tok-name: oklch(0.92 0.01 250);
+  --tok-function: oklch(0.86 0.1 95);
   --tok-type: oklch(0.83 0.11 200);
   --tok-property: oklch(0.82 0.1 25);
   --tok-operator: oklch(0.72 0.03 250);
@@ -97,7 +99,7 @@
 
 .tok-function,
 .tok-macroName {
-  color: var(--tok-name);
+  color: var(--tok-function);
   font-weight: 500;
 }
 

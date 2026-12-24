@@ -169,7 +169,7 @@ function MarkdownPreviewCode({
       ref={elementRef}
       className={cn(
         className,
-        "block max-w-full overflow-x-auto whitespace-pre px-4 py-3 font-mono text-[12px] leading-[1.5] text-foreground",
+        "block max-w-full overflow-x-auto whitespace-pre p-4 font-mono text-[0.9em] leading-[1.6] text-foreground",
       )}
       {...props}
     >
@@ -556,7 +556,7 @@ export const MarkdownDocumentRenderer = forwardRef<
               <ProgressiveBlockContext.Provider value={progressiveContext}>
                 <Streamdown
                   key={mode}
-                  className="markdown-content select-text"
+                  className="markdown-content markdown-content-document select-text"
                   components={markdownComponents}
                   plugins={streamdownPlugins}
                   rehypePlugins={rehypePlugins}
@@ -575,7 +575,7 @@ export const MarkdownDocumentRenderer = forwardRef<
               <Streamdown
                 key={mode}
                 tableMaxHeight="none"
-                className="markdown-content select-text"
+                className="markdown-content markdown-content-document select-text"
                 components={markdownComponents}
                 plugins={streamdownPlugins}
                 rehypePlugins={rehypePlugins}

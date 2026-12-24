@@ -747,7 +747,7 @@ export function MarkdownPreviewPane({
             >
               <div
                 ref={contentRef}
-                className="mx-auto w-full min-w-0 max-w-[800px] px-4 pt-12 pb-6 sm:px-[26px]"
+                className="mx-auto w-full min-w-0 max-w-[840px] px-4 pt-12 pb-6 sm:px-[28px]"
               >
                 {doc.status === "loading" && (
                   <p className="text-[12px] text-muted-foreground">

@@ -275,18 +275,14 @@ export function MarkdownSplitLayout({
             style={{
               width: renderedWidth,
               opacity: open ? 1 : 0,
-              transform: open
-                ? "translate3d(0, 0, 0)"
-                : "translate3d(calc(-100% - 8px), 0, 0)",
+              transform: open ? "none" : "translate3d(calc(-100% - 8px), 0, 0)",
             }}
           >
-            {/* 固定裁剪边界与内容反向位移，保留揭示效果而不逐帧更新 clip-path。 */}
+            {/* 固定裁剪边界与内容反向位移，保留揭示效果而不逐帧更新 clip-path；展开静止态使用 none 避免常驻 GPU 合成层导致文字发虚。 */}
             <div
               className="h-full min-h-0 transition-transform duration-pane ease-emphasized motion-reduce:transition-none"
               style={{
-                transform: open
-                  ? "translate3d(0, 0, 0)"
-                  : "translate3d(100%, 0, 0)",
+                transform: open ? "none" : "translate3d(100%, 0, 0)",
               }}
             >
               {outline}

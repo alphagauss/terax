@@ -1,5 +1,7 @@
 {
   "outline": {
+    "title": "Outline",
+    "navLabel": "Document headings",
     "collapse": "Collapse outline",
     "expand": "Expand outline",
     "tooNarrow": "The document pane is too narrow"

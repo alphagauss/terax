@@ -107,10 +107,10 @@ const clickHandlers = EditorView.domEventHandlers({
 
 const mdTheme = EditorView.theme({
   ".cm-md-url": {
-    color: "var(--primary)",
+    color: "var(--info)",
     textDecoration: "underline",
     textUnderlineOffset: "2.5px",
-    textDecorationColor: "color-mix(in srgb, var(--primary) 45%, transparent)",
+    textDecorationColor: "color-mix(in srgb, var(--info) 50%, transparent)",
   },
 });
 

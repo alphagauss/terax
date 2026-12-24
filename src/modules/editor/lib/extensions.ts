@@ -158,6 +158,16 @@ export function reconfigureWordWrap(view: EditorView, enabled: boolean): void {
   });
 }
 
+function activeLineHighlight(bgPercent: number, borderPercent: number) {
+  return {
+    backgroundColor: `color-mix(in srgb, var(--foreground) ${bgPercent}%, transparent) !important`,
+    boxShadow: `inset 0 1px color-mix(in srgb, var(--foreground) ${borderPercent}%, transparent), inset 0 -1px color-mix(in srgb, var(--foreground) ${borderPercent}%, transparent)`,
+  };
+}
+
+const LIGHT_ACTIVE_LINE = activeLineHighlight(4.5, 10);
+const DARK_ACTIVE_LINE = activeLineHighlight(6.5, 12);
+
 // Only what basicSetup doesn't already cover, to avoid duplicate extensions.
 // basicSetup gives us line numbers, fold gutter, history, indentOnInput,
 // bracketMatching, closeBrackets, autocompletion, highlightActiveLine,
@@ -208,15 +218,11 @@ const SHARED_EXTENSIONS: readonly Extension[] = Object.freeze([
     ".cm-activeLine": {
       borderTopRightRadius: "5px",
       borderBottomRightRadius: "5px",
-      backgroundColor: "transparent !important",
-      boxShadow:
-        "inset 0 1px color-mix(in srgb, var(--foreground) 10%, transparent), inset 0 -1px color-mix(in srgb, var(--foreground) 10%, transparent)",
+      ...LIGHT_ACTIVE_LINE,
     },
-    ".cm-activeLineGutter": {
-      backgroundColor: "transparent !important",
-      boxShadow:
-        "inset 0 1px color-mix(in srgb, var(--foreground) 10%, transparent), inset 0 -1px color-mix(in srgb, var(--foreground) 10%, transparent)",
-    },
+    ".dark & .cm-activeLine": DARK_ACTIVE_LINE,
+    ".cm-activeLineGutter": LIGHT_ACTIVE_LINE,
+    ".dark & .cm-activeLineGutter": DARK_ACTIVE_LINE,
     ".cm-lineNumbers .cm-activeLineGutter": {
       borderTopLeftRadius: "5px",
       borderBottomLeftRadius: "5px",
@@ -225,7 +231,7 @@ const SHARED_EXTENSIONS: readonly Extension[] = Object.freeze([
       userSelect: "none",
     },
     ".dark & .cm-lineNumbers .cm-activeLineGutter": {
-      color: "#ffffff !important",
+      color: "color-mix(in srgb, var(--foreground) 72%, #ffffff) !important",
     },
     ".cm-cursor, .cm-dropCursor": {
       borderLeftColor: "var(--foreground)",

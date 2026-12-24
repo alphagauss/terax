@@ -12,6 +12,7 @@ import {
 import { darkModernVariant, lightModernVariant } from "./themes/modern";
 import type {
   CompleteThemeVariant,
+  EditorPalette,
   Theme,
   ThemeColors,
   ThemeMode,
@@ -19,10 +20,34 @@ import type {
   TerminalPalette,
 } from "./types";
 
+const CODE_TOKEN_MAP: ReadonlyArray<
+  readonly [variable: string, pick: (editor: EditorPalette) => string]
+> = [
+  ["--tok-keyword", (e) => e.keyword],
+  ["--tok-name", (e) => e.variable],
+  ["--tok-function", (e) => e.function],
+  ["--tok-type", (e) => e.type],
+  ["--tok-property", (e) => e.property],
+  ["--tok-operator", (e) => e.operator],
+  ["--tok-comment", (e) => e.comment],
+  ["--tok-string", (e) => e.string],
+  ["--tok-number", (e) => e.number],
+  ["--tok-bool", (e) => e.constant ?? e.number],
+  ["--tok-regexp", (e) => e.string],
+  ["--tok-meta", (e) => e.comment],
+  ["--tok-tag", (e) => e.tag],
+  ["--tok-attr", (e) => e.attribute],
+  ["--tok-punctuation", (e) => e.operator],
+  ["--tok-heading", (e) => e.heading],
+  ["--tok-link", (e) => e.link],
+  ["--tok-invalid", (e) => e.invalid],
+];
+
 const ALL_VARS: readonly string[] = [
   ...Object.values(THEME_COLOR_VARIABLES),
   ...Object.values(TERMINAL_BASE_VARIABLES),
   ...TERMINAL_ANSI_VARIABLES,
+  ...CODE_TOKEN_MAP.map(([variable]) => variable),
 ];
 
 let lastApplied: string | null = null;
@@ -68,6 +93,7 @@ export function applyTheme(theme: Theme, mode: ThemeMode): void {
   for (const v of ALL_VARS) root.style.removeProperty(v);
   writeColors(root, completed.colors);
   writeTerminal(root, completed.terminal);
+  writeCodeTokens(root, completed.editor);
   lastApplied = theme.id;
 }
 
@@ -99,5 +125,13 @@ function writeTerminal(root: HTMLElement, t: TerminalPalette): void {
     ) {
       root.style.setProperty(TERMINAL_ANSI_VARIABLES[i], t.ansi[i]);
     }
+  }
+}
+
+/** 将主题内置编辑器调色板同步到只读代码块的 Lezer 语法高亮变量。 */
+function writeCodeTokens(root: HTMLElement, e: EditorPalette): void {
+  for (const [variable, pick] of CODE_TOKEN_MAP) {
+    const value = pick(e);
+    if (value) root.style.setProperty(variable, value);
   }
 }
