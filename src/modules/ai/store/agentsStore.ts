@@ -30,6 +30,25 @@ type AgentsState = {
 };
 
 let initialization: Promise<void> | undefined;
+const agentsChangedListeners = new Set<() => Promise<void> | void>();
+
+/**
+ * 注册智能体定义变更监听，供下游状态（如会话列表）单向订阅并同步刷新。
+ */
+export function onAgentsChanged(
+  listener: () => Promise<void> | void,
+): () => void {
+  agentsChangedListeners.add(listener);
+  return () => {
+    agentsChangedListeners.delete(listener);
+  };
+}
+
+async function notifyAgentsChanged(): Promise<void> {
+  for (const listener of [...agentsChangedListeners]) {
+    await listener();
+  }
+}
 
 /** 智能体状态；内置与自定义定义统一显示，只有自定义定义可删除。 */
 export const useAgentsStore = create<AgentsState>((set, get) => ({
@@ -58,10 +77,7 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
           ? get().draftAgentId
           : MAIN_AGENT_ID;
         set({ agents: fresh, draftAgentId });
-        const { useChatStore } = await import("./chatStore");
-        if (useChatStore.getState().sessionsHydrated) {
-          await useChatStore.getState().refreshSessions();
-        }
+        await notifyAgentsChanged();
       });
     })().catch((error) => {
       initialization = undefined;
@@ -92,10 +108,7 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
       draftAgentId:
         get().draftAgentId === id ? MAIN_AGENT_ID : get().draftAgentId,
     });
-    const { useChatStore } = await import("./chatStore");
-    if (useChatStore.getState().sessionsHydrated) {
-      await useChatStore.getState().refreshSessions();
-    }
+    await notifyAgentsChanged();
     return deletedSessionIds;
   },
 }));

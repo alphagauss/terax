@@ -35,4 +35,16 @@ it("shares initialization and can retry after an initial read failure", async ()
     "web_search",
   );
   expect(useAgentsStore.getState().agents[0].tools).toBe(rawTools);
+
+  const { onAgentsChanged } = await import("./agentsStore");
+  const changed = vi.fn();
+  const unsubscribe = onAgentsChanged(changed);
+  const onAgentsSync = shared.listen.mock.calls.find(
+    ([store]) => store === "ai-agents",
+  )?.[1];
+  await onAgentsSync();
+  expect(changed).toHaveBeenCalledTimes(1);
+  unsubscribe();
+  await onAgentsSync();
+  expect(changed).toHaveBeenCalledTimes(1);
 });

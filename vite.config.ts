@@ -5,12 +5,12 @@
  */
 
 /// <reference types="vitest/config" />
-import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
-import react, { reactCompilerPreset } from "@vitejs/plugin-react";
+import react from "@vitejs/plugin-react";
 import path from "path";
 import { defineConfig, type PluginOption, type UserConfig } from "vite";
 import Inspect from "vite-plugin-inspect";
+import { reactCompiler } from "./scripts/vite-react-compiler.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -38,9 +38,7 @@ export default defineConfig(
   async ({ mode }): Promise<UserConfig> => ({
     test: { server: { deps: { inline: ["react-screenshots"] } } },
     plugins: [
-      babel({
-        presets: [reactCompilerPreset({ target: "19" })],
-      }),
+      ...reactCompiler({ target: "19" }),
       react(),
       tailwindcss(),
       // Module-graph inspector at /__inspect (who-imports-what, per-plugin

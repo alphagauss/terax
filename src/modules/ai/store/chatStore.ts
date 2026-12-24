@@ -87,7 +87,10 @@ import {
   type SessionMeta,
 } from "@/modules/ai/lib/sessions";
 import { releaseUsage, restoreUsage } from "@/modules/ai/lib/usageRuntime";
-import { useAgentsStore } from "@/modules/ai/store/agentsStore";
+import {
+  onAgentsChanged,
+  useAgentsStore,
+} from "@/modules/ai/store/agentsStore";
 import {
   type SessionRunOutcome,
   useSessionAttentionStore,
@@ -1540,3 +1543,10 @@ export async function clearIdleSessionProcesses(
     });
   }
 }
+
+// 单向订阅智能体变更，避免 agentsStore 反向动态导入 chatStore 产生循环依赖。
+onAgentsChanged(async () => {
+  if (useChatStore.getState().sessionsHydrated) {
+    await useChatStore.getState().refreshSessions();
+  }
+});
