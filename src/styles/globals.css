@@ -51,6 +51,10 @@ html[data-sidebar-dragging="true"] [data-sidebar-navigation-viewport] {
   --font-heading: var(--font-sans);
   --font-sans:
     "Inter Variable", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono:
+    "JetBrains Mono", "Cascadia Mono", Consolas, SFMono-Regular, Menlo,
+    "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC",
+    "WenQuanYi Micro Hei", monospace;
   --spacing-page: 1.5rem;
   --spacing-section: 1rem;
   --spacing-field: 0.75rem;

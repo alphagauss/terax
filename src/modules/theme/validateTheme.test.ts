@@ -171,6 +171,44 @@ describe("validateTheme", () => {
     });
   });
 
+  it("accepts registered optional editor fields and rejects empty values", () => {
+    const valid = validateTheme(
+      baseTheme({
+        variants: {
+          dark: {
+            editor: {
+              ...editor,
+              selectionMatch: "#add6ff26",
+              lineHighlightBorder: "#282828",
+              activeGutterForeground: "#cccccc",
+              controlKeyword: "#c586c0",
+              tagBracket: "#808080",
+              attributeValue: "#ce9178",
+            },
+          },
+        },
+      }),
+    );
+    expect(valid.ok).toBe(true);
+
+    const invalid = validateTheme(
+      baseTheme({
+        variants: {
+          dark: {
+            editor: {
+              ...editor,
+              controlKeyword: "",
+            },
+          },
+        },
+      }),
+    );
+    expect(invalid).toEqual({
+      ok: false,
+      error: "variants.dark.editor.controlKeyword must be a non-empty string",
+    });
+  });
+
   it("captures optional author and description", () => {
     const result = validateTheme(
       baseTheme({

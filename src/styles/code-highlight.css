@@ -1,54 +1,67 @@
 /* 代码块语法高亮配色，对应 @lezer/highlight 默认类名（tok-*）。
- * 明暗变量仅在根节点切换并向下继承，避免用后代通配符污染整棵 DOM 树。 */
+ * 明暗变量仅在根节点切换并向下继承，避免用后代通配符污染整棵 DOM 树。
+ * 默认回退值与 Modern 基准编辑器调色板保持一致。 */
 
 :root {
-  --tok-keyword: oklch(0.45 0.15 270);
-  --tok-name: oklch(0.32 0.05 250);
-  --tok-function: oklch(0.42 0.12 75);
-  --tok-type: oklch(0.48 0.13 200);
-  --tok-property: oklch(0.42 0.13 25);
-  --tok-operator: oklch(0.52 0.04 250);
-  --tok-comment: oklch(0.52 0.02 250);
-  --tok-string: oklch(0.48 0.13 150);
-  --tok-number: oklch(0.52 0.14 50);
-  --tok-bool: oklch(0.52 0.15 30);
-  --tok-regexp: oklch(0.5 0.15 0);
-  --tok-meta: oklch(0.5 0.1 290);
-  --tok-tag: oklch(0.45 0.16 25);
-  --tok-attr: oklch(0.5 0.14 70);
-  --tok-punctuation: oklch(0.5 0.02 250);
-  --tok-heading: oklch(0.42 0.13 25);
-  --tok-link: oklch(0.5 0.15 240);
-  --tok-invalid: oklch(0.55 0.22 25);
+  --tok-keyword: #0000ff;
+  --tok-control-keyword: #af00db;
+  --tok-name: #001080;
+  --tok-function: #795e26;
+  --tok-type: #267f99;
+  --tok-property: #001080;
+  --tok-operator: #000000;
+  --tok-comment: #008000;
+  --tok-comment-style: normal;
+  --tok-string: #a31515;
+  --tok-number: #098658;
+  --tok-bool: #0000ff;
+  --tok-regexp: #a31515;
+  --tok-meta: #008000;
+  --tok-tag: #800000;
+  --tok-tag-bracket: #800000;
+  --tok-attr: #e50000;
+  --tok-attr-value: #0000ff;
+  --tok-punctuation: #000000;
+  --tok-heading: #800000;
+  --tok-link: #005fb8;
+  --tok-invalid: #cd3131;
 }
 
 .dark {
-  --tok-keyword: oklch(0.78 0.13 305);
-  --tok-name: oklch(0.92 0.01 250);
-  --tok-function: oklch(0.86 0.1 95);
-  --tok-type: oklch(0.83 0.11 200);
-  --tok-property: oklch(0.82 0.1 25);
-  --tok-operator: oklch(0.72 0.03 250);
-  --tok-comment: oklch(0.66 0.02 250);
-  --tok-string: oklch(0.82 0.12 145);
-  --tok-number: oklch(0.82 0.13 60);
-  --tok-bool: oklch(0.82 0.14 30);
-  --tok-regexp: oklch(0.8 0.14 10);
-  --tok-meta: oklch(0.78 0.1 290);
-  --tok-tag: oklch(0.78 0.14 25);
-  --tok-attr: oklch(0.83 0.12 70);
-  --tok-punctuation: oklch(0.72 0.02 250);
-  --tok-heading: oklch(0.82 0.1 25);
-  --tok-link: oklch(0.78 0.13 240);
-  --tok-invalid: oklch(0.7 0.22 25);
+  --tok-keyword: #569cd6;
+  --tok-control-keyword: #c586c0;
+  --tok-name: #9cdcfe;
+  --tok-function: #dcdcaa;
+  --tok-type: #4ec9b0;
+  --tok-property: #9cdcfe;
+  --tok-operator: #d4d4d4;
+  --tok-comment: #6a9955;
+  --tok-comment-style: normal;
+  --tok-string: #ce9178;
+  --tok-number: #b5cea8;
+  --tok-bool: #569cd6;
+  --tok-regexp: #ce9178;
+  --tok-meta: #6a9955;
+  --tok-tag: #569cd6;
+  --tok-tag-bracket: #808080;
+  --tok-attr: #9cdcfe;
+  --tok-attr-value: #ce9178;
+  --tok-punctuation: #d4d4d4;
+  --tok-heading: #569cd6;
+  --tok-link: #4daafc;
+  --tok-invalid: #f44747;
 }
 
 .tok-keyword,
 .tok-modifier,
 .tok-self,
-.tok-controlKeyword,
 .tok-operatorKeyword {
   color: var(--tok-keyword);
+}
+
+.tok-controlKeyword,
+.tok-moduleKeyword {
+  color: var(--tok-control-keyword);
 }
 
 .tok-atom,
@@ -78,7 +91,7 @@
 .tok-blockComment,
 .tok-docComment {
   color: var(--tok-comment);
-  font-style: italic;
+  font-style: var(--tok-comment-style, normal);
 }
 
 .tok-variableName,
@@ -100,7 +113,6 @@
 .tok-function,
 .tok-macroName {
   color: var(--tok-function);
-  font-weight: 500;
 }
 
 .tok-operator,
@@ -129,9 +141,12 @@
   color: var(--tok-meta);
 }
 
-.tok-tagName,
-.tok-angleBracket {
+.tok-tagName {
   color: var(--tok-tag);
+}
+
+.tok-angleBracket {
+  color: var(--tok-tag-bracket);
 }
 
 .tok-attributeName {
@@ -139,7 +154,7 @@
 }
 
 .tok-attributeValue {
-  color: var(--tok-string);
+  color: var(--tok-attr-value);
 }
 
 .tok-heading,

@@ -152,6 +152,10 @@ export const EDITOR_PALETTE_REQUIRED_KEYS = [
 
 /** 编辑器调色板可选的颜色回退字段。 */
 export const EDITOR_PALETTE_OPTIONAL_COLOR_KEYS = [
+  "selectionMatch",
+  "lineHighlightBorder",
+  "activeGutterForeground",
+  "controlKeyword",
   "constant",
   "tagBracket",
   "attributeValue",

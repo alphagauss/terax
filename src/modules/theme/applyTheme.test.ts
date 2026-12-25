@@ -189,8 +189,12 @@ describe("applyTheme", () => {
           editor: {
             ...darkModernVariant.editor,
             keyword: "#112233",
+            controlKeyword: "#223344",
+            commentItalic: false,
             function: "#445566",
             string: "#778899",
+            tagBracket: "#8899aa",
+            attributeValue: "#99aabb",
           },
         },
       },
@@ -199,12 +203,20 @@ describe("applyTheme", () => {
 
     applyTheme(theme, "dark");
     expect(style.getPropertyValue("--tok-keyword")).toBe("#112233");
+    expect(style.getPropertyValue("--tok-control-keyword")).toBe("#223344");
+    expect(style.getPropertyValue("--tok-comment-style")).toBe("normal");
     expect(style.getPropertyValue("--tok-function")).toBe("#445566");
     expect(style.getPropertyValue("--tok-string")).toBe("#778899");
+    expect(style.getPropertyValue("--tok-tag-bracket")).toBe("#8899aa");
+    expect(style.getPropertyValue("--tok-attr-value")).toBe("#99aabb");
 
     clearTheme();
     expect(style.getPropertyValue("--tok-keyword")).toBe("");
+    expect(style.getPropertyValue("--tok-control-keyword")).toBe("");
+    expect(style.getPropertyValue("--tok-comment-style")).toBe("");
     expect(style.getPropertyValue("--tok-function")).toBe("");
     expect(style.getPropertyValue("--tok-string")).toBe("");
+    expect(style.getPropertyValue("--tok-tag-bracket")).toBe("");
+    expect(style.getPropertyValue("--tok-attr-value")).toBe("");
   });
 });

@@ -97,11 +97,15 @@ export type EditorPalette = {
   foreground: string;
   caret: string;
   selection: string;
+  selectionMatch?: string;
   lineHighlight: string;
+  lineHighlightBorder?: string;
   gutterForeground: string;
+  activeGutterForeground?: string;
   comment: string;
   commentItalic?: boolean;
   keyword: string;
+  controlKeyword?: string;
   boldKeyword?: boolean;
   string: string;
   number: string;

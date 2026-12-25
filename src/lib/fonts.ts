@@ -17,7 +17,7 @@ const NERD_FONT_CANDIDATES = [
 ];
 
 const FALLBACK_CHAIN =
-  '"JetBrains Mono", SFMono-Regular, Menlo, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", monospace';
+  '"JetBrains Mono", "Cascadia Mono", Consolas, SFMono-Regular, Menlo, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", "WenQuanYi Micro Hei", monospace';
 
 let detected: string | null = null;
 let monoReady: Promise<void> | null = null;

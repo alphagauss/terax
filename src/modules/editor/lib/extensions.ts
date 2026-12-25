@@ -158,16 +158,6 @@ export function reconfigureWordWrap(view: EditorView, enabled: boolean): void {
   });
 }
 
-function activeLineHighlight(bgPercent: number, borderPercent: number) {
-  return {
-    backgroundColor: `color-mix(in srgb, var(--foreground) ${bgPercent}%, transparent) !important`,
-    boxShadow: `inset 0 1px color-mix(in srgb, var(--foreground) ${borderPercent}%, transparent), inset 0 -1px color-mix(in srgb, var(--foreground) ${borderPercent}%, transparent)`,
-  };
-}
-
-const LIGHT_ACTIVE_LINE = activeLineHighlight(4.5, 10);
-const DARK_ACTIVE_LINE = activeLineHighlight(6.5, 12);
-
 // Only what basicSetup doesn't already cover, to avoid duplicate extensions.
 // basicSetup gives us line numbers, fold gutter, history, indentOnInput,
 // bracketMatching, closeBrackets, autocompletion, highlightActiveLine,
@@ -179,19 +169,12 @@ const SHARED_EXTENSIONS: readonly Extension[] = Object.freeze([
   chromeTheme(),
   EditorView.theme({
     "&, &.cm-editor, &.cm-editor.cm-focused": {
-      backgroundColor: "transparent !important",
-      color: "var(--foreground)",
       outline: "none",
       padding: "0px",
     },
     ".cm-scroller": {
       fontFamily: detectMonoFontFamily(),
-      lineHeight: "1.55",
-      backgroundColor: "transparent !important",
-    },
-    ".cm-content": {
-      caretColor: "var(--foreground)",
-      backgroundColor: "transparent !important",
+      lineHeight: "1.5",
     },
     ".cm-searchMatch": {
       backgroundColor: "var(--search-match-background)",
@@ -200,43 +183,25 @@ const SHARED_EXTENSIONS: readonly Extension[] = Object.freeze([
       backgroundColor: "var(--search-current-match-background)",
     },
     ".cm-gutters": {
-      backgroundColor: "var(--background) !important",
-      color: "var(--muted-foreground)",
+      borderRight: "none",
     },
     ".cm-gutter-lint": {
       width: "0px",
     },
-    ".cm-gutter": { backgroundColor: "transparent !important" },
+    ".cm-gutter": { backgroundColor: "transparent" },
     ".cm-lineNumbers .cm-gutterElement": {
       opacity: "1",
+      padding: "0 6px 0 10px",
     },
-    ".cm-foldGutter": { width: "10px" },
+    ".cm-foldGutter": { width: "12px" },
     ".cm-foldGutter .cm-gutterElement": {
-      color: "var(--muted-foreground)",
-      opacity: "1",
+      opacity: "0.75",
     },
-    ".cm-activeLine": {
-      borderTopRightRadius: "5px",
-      borderBottomRightRadius: "5px",
-      ...LIGHT_ACTIVE_LINE,
-    },
-    ".dark & .cm-activeLine": DARK_ACTIVE_LINE,
-    ".cm-activeLineGutter": LIGHT_ACTIVE_LINE,
-    ".dark & .cm-activeLineGutter": DARK_ACTIVE_LINE,
     ".cm-lineNumbers .cm-activeLineGutter": {
-      borderTopLeftRadius: "5px",
-      borderBottomLeftRadius: "5px",
-      color: "var(--foreground) !important",
       opacity: "1",
       userSelect: "none",
     },
-    ".dark & .cm-lineNumbers .cm-activeLineGutter": {
-      color: "color-mix(in srgb, var(--foreground) 72%, #ffffff) !important",
-    },
-    ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "var(--foreground)",
-    },
-    // Vim normal-mode block cursor — translucent foreground, no rose hue.
+    // Vim normal-mode block cursor: translucent foreground, no rose hue.
     ".cm-fat-cursor": {
       background:
         "color-mix(in srgb, var(--foreground) 35%, transparent) !important",
