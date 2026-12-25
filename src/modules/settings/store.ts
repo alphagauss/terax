@@ -197,6 +197,8 @@ export type Preferences = {
   desktopPermissionMode: "ask" | "full-access";
   editorTheme: EditorThemePref;
   editorFontSize: number;
+  editorFontFamily: string;
+  editorLineHeight: number;
   customInstructions: string;
   autostart: boolean;
   restoreWindowState: boolean;
@@ -285,6 +287,8 @@ const KEY_MAX_CONCURRENT_SUBAGENTS = "maxConcurrentSubagents";
 const KEY_DESKTOP_PERMISSION_MODE = "desktopPermissionMode";
 const KEY_EDITOR_THEME = "editorTheme";
 const KEY_EDITOR_FONT_SIZE = "editorFontSize";
+const KEY_EDITOR_FONT_FAMILY = "editorFontFamily";
+const KEY_EDITOR_LINE_HEIGHT = "editorLineHeight";
 const KEY_CUSTOM_INSTRUCTIONS = "customInstructions";
 const KEY_AUTOSTART = "autostart";
 const KEY_RESTORE_WINDOW = "restoreWindowState";
@@ -344,6 +348,11 @@ export const EDITOR_FONT_SIZES = [
   10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24,
 ] as const;
 
+export const EDITOR_LINE_HEIGHT_DEFAULT = 1.5;
+export const EDITOR_LINE_HEIGHT_MIN = 1.1;
+export const EDITOR_LINE_HEIGHT_MAX = 2.4;
+export const EDITOR_LINE_HEIGHTS = [1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 2.0] as const;
+
 export const TERMINAL_SCROLLBACK_DEFAULT = 2000;
 export const TERMINAL_SCROLLBACK_MIN = 200;
 export const TERMINAL_SCROLLBACK_MAX = 50_000;
@@ -368,6 +377,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   desktopPermissionMode: "ask",
   editorTheme: EDITOR_THEME_AUTO,
   editorFontSize: EDITOR_FONT_SIZE_DEFAULT,
+  editorFontFamily: "",
+  editorLineHeight: EDITOR_LINE_HEIGHT_DEFAULT,
   customInstructions: "",
   autostart: false,
   restoreWindowState: true,
@@ -646,6 +657,13 @@ export async function loadPreferences(): Promise<Preferences> {
     editorFontSize: clampEditorFontSize(
       get<number>(KEY_EDITOR_FONT_SIZE) ?? DEFAULT_PREFERENCES.editorFontSize,
     ),
+    editorFontFamily:
+      get<string>(KEY_EDITOR_FONT_FAMILY) ??
+      DEFAULT_PREFERENCES.editorFontFamily,
+    editorLineHeight: clampEditorLineHeight(
+      get<number>(KEY_EDITOR_LINE_HEIGHT) ??
+        DEFAULT_PREFERENCES.editorLineHeight,
+    ),
     customInstructions:
       get<string>(KEY_CUSTOM_INSTRUCTIONS) ??
       DEFAULT_PREFERENCES.customInstructions,
@@ -897,6 +915,24 @@ export async function setEditorFontSize(value: number): Promise<void> {
   await writePref(KEY_EDITOR_FONT_SIZE, clampEditorFontSize(value));
 }
 
+export async function setEditorFontFamily(value: string): Promise<void> {
+  await writePref(KEY_EDITOR_FONT_FAMILY, value.trim());
+}
+
+/** 将编辑器行高限制在合理阅读区间内并保留两位小数。 */
+export function clampEditorLineHeight(value: number): number {
+  if (!Number.isFinite(value)) return EDITOR_LINE_HEIGHT_DEFAULT;
+  const clamped = Math.min(
+    EDITOR_LINE_HEIGHT_MAX,
+    Math.max(EDITOR_LINE_HEIGHT_MIN, value),
+  );
+  return Math.round(clamped * 100) / 100;
+}
+
+export async function setEditorLineHeight(value: number): Promise<void> {
+  await writePref(KEY_EDITOR_LINE_HEIGHT, clampEditorLineHeight(value));
+}
+
 export async function setCustomInstructions(value: string): Promise<void> {
   await writePref(KEY_CUSTOM_INSTRUCTIONS, value);
 }
@@ -1126,6 +1162,8 @@ export async function onPreferencesChange(
     [KEY_DESKTOP_PERMISSION_MODE]: "desktopPermissionMode",
     [KEY_EDITOR_THEME]: "editorTheme",
     [KEY_EDITOR_FONT_SIZE]: "editorFontSize",
+    [KEY_EDITOR_FONT_FAMILY]: "editorFontFamily",
+    [KEY_EDITOR_LINE_HEIGHT]: "editorLineHeight",
     [KEY_CUSTOM_INSTRUCTIONS]: "customInstructions",
     [KEY_AUTOSTART]: "autostart",
     [KEY_RESTORE_WINDOW]: "restoreWindowState",

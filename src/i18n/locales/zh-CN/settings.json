@@ -192,6 +192,15 @@
       "fontSize": {
         "title": "字体大小",
         "description": "代码编辑器文字大小。"
+      },
+      "lineHeight": {
+        "title": "行高",
+        "description": "代码编辑器行高倍数。"
+      },
+      "fontFamily": {
+        "title": "字体",
+        "description": "等宽字体名称（例如 \"JetBrains Mono\"、\"Cascadia Mono\"）。留空则自动检测。",
+        "placeholder": "自动检测"
       }
     },
     "editing": {

@@ -26,7 +26,7 @@ describe("editor font metrics", () => {
       requestMeasure,
     } as unknown as EditorView;
 
-    reconfigureEditorFontMetrics(view, 16, 1.25);
+    reconfigureEditorFontMetrics(view, 16, 1.25, 1.6, "Cascadia Mono");
 
     expect(dispatch).toHaveBeenCalledOnce();
     expect(dispatch.mock.calls[0]?.[0]).toHaveProperty("effects");

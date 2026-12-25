@@ -192,6 +192,15 @@
       "fontSize": {
         "title": "Font size",
         "description": "Code editor text size."
+      },
+      "lineHeight": {
+        "title": "Line height",
+        "description": "Line height multiplier for code editor lines."
+      },
+      "fontFamily": {
+        "title": "Font family",
+        "description": "Monospace font name (e.g. \"JetBrains Mono\", \"Cascadia Mono\"). Leave blank to auto-detect.",
+        "placeholder": "Auto-detect"
       }
     },
     "editing": {

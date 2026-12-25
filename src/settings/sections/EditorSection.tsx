@@ -25,15 +25,18 @@ import {
   AUTO_SAVE_DELAY_MIN,
   clampAutoSaveDelay,
   EDITOR_FONT_SIZES,
+  EDITOR_LINE_HEIGHTS,
   type DiffViewMode,
   type EditorFormatter,
   setEditorAutoSave,
   setEditorAutoSaveDelay,
   setEditorCustomFormatCommand,
+  setEditorFontFamily,
   setEditorFontSize,
   setEditorFormatOnSave,
   setEditorFormatter,
   setEditorFormatterByLang,
+  setEditorLineHeight,
   setEditorWordWrap,
   setDiffViewMode,
   setVimMode,
@@ -53,6 +56,8 @@ const AUTO_SAVE_STEP = 100;
 export function EditorSection() {
   const { t } = useTranslation();
   const editorFontSize = usePreferencesStore((s) => s.editorFontSize);
+  const editorFontFamily = usePreferencesStore((s) => s.editorFontFamily);
+  const editorLineHeight = usePreferencesStore((s) => s.editorLineHeight);
   const vimMode = usePreferencesStore((s) => s.vimMode);
   const editorWordWrap = usePreferencesStore((s) => s.editorWordWrap);
   const diffViewMode = usePreferencesStore((s) => s.diffViewMode);
@@ -95,6 +100,30 @@ export function EditorSection() {
             </SelectContent>
           </Select>
         </SettingRow>
+        <SettingRow
+          title={t("editor.appearance.lineHeight.title")}
+          description={t("editor.appearance.lineHeight.description")}
+        >
+          <Select
+            value={String(editorLineHeight)}
+            onValueChange={(v) => void setEditorLineHeight(Number(v))}
+          >
+            <SelectTrigger className="w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {EDITOR_LINE_HEIGHTS.map((height) => (
+                <SelectItem key={height} value={String(height)}>
+                  {height.toFixed(1)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingRow>
+        <EditorFontFamilyInput
+          value={editorFontFamily}
+          onCommit={(v) => void setEditorFontFamily(v)}
+        />
       </SettingGroup>
 
       <SettingGroup title={t("editor.editing.label")}>
@@ -376,10 +405,50 @@ function AutoSaveDelayInput({
           }}
           className="w-20 border border-border bg-background px-2.5 text-right tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
         />
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {t("editor.saving.autoSaveDelay.unit")}
         </span>
       </div>
+    </SettingRow>
+  );
+}
+
+function EditorFontFamilyInput({
+  value,
+  onCommit,
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  const commit = () => {
+    const next = draft.trim();
+    if (next !== draft) setDraft(next);
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <SettingRow
+      title={t("editor.appearance.fontFamily.title")}
+      description={t("editor.appearance.fontFamily.description")}
+    >
+      <Input
+        type="text"
+        value={draft}
+        placeholder={t("editor.appearance.fontFamily.placeholder")}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        className="w-48 font-mono"
+      />
     </SettingRow>
   );
 }

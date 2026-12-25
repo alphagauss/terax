@@ -1,11 +1,12 @@
 /**
  * 本文件定义所有 CodeMirror 视图共享的扩展和可动态重配的编辑器外观。
  *
- * 字号与应用缩放必须通过 CodeMirror 事务更新，避免外部 CSS 变化绕过其虚拟化测量缓存。
+ * 字号、行高、字体家族与应用缩放必须通过 CodeMirror 事务更新，避免外部 CSS 变化绕过其虚拟化测量缓存。
  */
 
-import { detectMonoFontFamily } from "@/lib/fonts";
+import { resolveFontFamily } from "@/lib/fonts";
 import { usePreferencesStore } from "@/modules/settings/preferences";
+import { EDITOR_LINE_HEIGHT_DEFAULT } from "@/modules/settings/store";
 import { indentUnit } from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
 import { search } from "@codemirror/search";
@@ -34,7 +35,13 @@ export const lspCompartment = new Compartment();
 export const indentCompartment = new Compartment();
 const editorFontMetricsCompartment = new Compartment();
 
-const editorFontSizeExtensions = new Map<number, Extension>();
+type EditorFontMetrics = {
+  fontSize: number;
+  lineHeight: number;
+  fontFamily: string;
+};
+
+const editorFontMetricsExtensions = new Map<string, Extension>();
 
 /** 计算 CodeMirror 在抵消应用 CSS zoom 后应使用的字号。 */
 export function effectiveEditorFontSize(
@@ -44,76 +51,99 @@ export function effectiveEditorFontSize(
   return editorFontSize * zoomLevel;
 }
 
-function editorFontSizeExtension(fontSize: number): Extension {
-  const cached = editorFontSizeExtensions.get(fontSize);
+function editorFontMetricsKey(metrics: EditorFontMetrics): string {
+  return `${metrics.fontSize}\0${metrics.lineHeight}\0${metrics.fontFamily}`;
+}
+
+function editorFontMetricsExtension(metrics: EditorFontMetrics): Extension {
+  const key = editorFontMetricsKey(metrics);
+  const cached = editorFontMetricsExtensions.get(key);
   if (cached) return cached;
   const extension = EditorView.theme({
     ".cm-scroller": {
-      fontSize: `${fontSize}px`,
+      fontSize: `${metrics.fontSize}px`,
+      lineHeight: String(metrics.lineHeight),
+      fontFamily: metrics.fontFamily,
     },
   });
-  editorFontSizeExtensions.set(fontSize, extension);
+  editorFontMetricsExtensions.set(key, extension);
   return extension;
 }
 
+function readCurrentEditorFontMetrics(): EditorFontMetrics {
+  const { editorFontSize, zoomLevel, editorLineHeight, editorFontFamily } =
+    usePreferencesStore.getState();
+  return {
+    fontSize: effectiveEditorFontSize(editorFontSize, zoomLevel),
+    lineHeight: editorLineHeight,
+    fontFamily: resolveFontFamily(editorFontFamily),
+  };
+}
+
 /**
- * 通过 CodeMirror 配置事务更新字号并请求重新测量。
+ * 通过 CodeMirror 配置事务更新排版指标并请求重新测量。
  *
- * 字号主题变化会由 CodeMirror 自己维护滚动锚点。这里不能预读布局或主动滚动，
+ * 排版变化会由 CodeMirror 自己维护滚动锚点。这里不能预读布局或主动滚动，
  * 因为视图首次挂载时可能仍位于隐藏容器，错误的零尺寸测量会污染虚拟视口。
  */
 export function reconfigureEditorFontMetrics(
   view: EditorView,
   editorFontSize: number,
   zoomLevel: number,
+  editorLineHeight = EDITOR_LINE_HEIGHT_DEFAULT,
+  editorFontFamily = "",
 ): void {
-  reconfigureEditorFontSize(
-    view,
-    effectiveEditorFontSize(editorFontSize, zoomLevel),
-  );
+  reconfigureResolvedEditorFontMetrics(view, {
+    fontSize: effectiveEditorFontSize(editorFontSize, zoomLevel),
+    lineHeight: editorLineHeight,
+    fontFamily: resolveFontFamily(editorFontFamily),
+  });
 }
 
-/** 仅重配已经合成应用缩放的字号，避免同步器重复读取偏好。 */
-function reconfigureEditorFontSize(view: EditorView, fontSize: number): void {
+/** 仅重配已经合成应用缩放的排版指标，避免同步器重复读取偏好。 */
+function reconfigureResolvedEditorFontMetrics(
+  view: EditorView,
+  metrics: EditorFontMetrics,
+): void {
   view.dispatch({
     effects: editorFontMetricsCompartment.reconfigure(
-      editorFontSizeExtension(fontSize),
+      editorFontMetricsExtension(metrics),
     ),
   });
   view.requestMeasure();
 }
 
 /**
- * 创建与初始字号绑定的偏好同步扩展。
+ * 创建与初始排版指标绑定的偏好同步扩展。
  *
  * 初始值用于消除视图创建后的无效重配，同时仍能覆盖扩展构建与插件挂载之间发生的偏好水合。
  */
-function editorFontMetricsSync(initialFontSize: number): Extension {
+function editorFontMetricsSync(initialMetrics: EditorFontMetrics): Extension {
   return ViewPlugin.fromClass(
     class EditorFontMetricsSync {
       private frame: number | null = null;
-      private pendingFontSize = initialFontSize;
-      private appliedFontSize = initialFontSize;
+      private pendingMetrics = initialMetrics;
+      private appliedKey = editorFontMetricsKey(initialMetrics);
       private readonly ownerWindow: Window;
       private readonly unsubscribe: () => void;
 
       constructor(private readonly view: EditorView) {
         this.ownerWindow = view.dom.ownerDocument.defaultView ?? window;
-        const current = usePreferencesStore.getState();
-        this.pendingFontSize = effectiveEditorFontSize(
-          current.editorFontSize,
-          current.zoomLevel,
-        );
+        this.pendingMetrics = readCurrentEditorFontMetrics();
         this.unsubscribe = usePreferencesStore.subscribe((state) => {
-          const nextFontSize = effectiveEditorFontSize(
-            state.editorFontSize,
-            state.zoomLevel,
-          );
-          this.pendingFontSize = nextFontSize;
-          if (nextFontSize === this.appliedFontSize) return;
+          const nextMetrics: EditorFontMetrics = {
+            fontSize: effectiveEditorFontSize(
+              state.editorFontSize,
+              state.zoomLevel,
+            ),
+            lineHeight: state.editorLineHeight,
+            fontFamily: resolveFontFamily(state.editorFontFamily),
+          };
+          this.pendingMetrics = nextMetrics;
+          if (editorFontMetricsKey(nextMetrics) === this.appliedKey) return;
           this.schedule();
         });
-        if (this.pendingFontSize !== this.appliedFontSize) {
+        if (editorFontMetricsKey(this.pendingMetrics) !== this.appliedKey) {
           this.schedule();
         }
       }
@@ -122,10 +152,11 @@ function editorFontMetricsSync(initialFontSize: number): Extension {
         if (this.frame !== null) return;
         this.frame = this.ownerWindow.requestAnimationFrame(() => {
           this.frame = null;
-          const nextFontSize = this.pendingFontSize;
-          if (nextFontSize === this.appliedFontSize) return;
-          reconfigureEditorFontSize(this.view, nextFontSize);
-          this.appliedFontSize = nextFontSize;
+          const nextMetrics = this.pendingMetrics;
+          const nextKey = editorFontMetricsKey(nextMetrics);
+          if (nextKey === this.appliedKey) return;
+          reconfigureResolvedEditorFontMetrics(this.view, nextMetrics);
+          this.appliedKey = nextKey;
         });
       }
 
@@ -171,10 +202,6 @@ const SHARED_EXTENSIONS: readonly Extension[] = Object.freeze([
     "&, &.cm-editor, &.cm-editor.cm-focused": {
       outline: "none",
       padding: "0px",
-    },
-    ".cm-scroller": {
-      fontFamily: detectMonoFontFamily(),
-      lineHeight: "1.5",
     },
     ".cm-searchMatch": {
       backgroundColor: "var(--search-match-background)",
@@ -239,11 +266,10 @@ const SHARED_EXTENSIONS: readonly Extension[] = Object.freeze([
 ]);
 
 export function buildSharedExtensions(): readonly Extension[] {
-  const { editorFontSize, zoomLevel } = usePreferencesStore.getState();
-  const initialFontSize = effectiveEditorFontSize(editorFontSize, zoomLevel);
+  const initialMetrics = readCurrentEditorFontMetrics();
   return [
     ...SHARED_EXTENSIONS,
-    editorFontMetricsCompartment.of(editorFontSizeExtension(initialFontSize)),
-    editorFontMetricsSync(initialFontSize),
+    editorFontMetricsCompartment.of(editorFontMetricsExtension(initialMetrics)),
+    editorFontMetricsSync(initialMetrics),
   ];
 }
