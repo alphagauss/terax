@@ -314,16 +314,16 @@ function SidebarSectionHeader({
             expanded ? "rotate-0" : "-rotate-90",
           )}
         />
-        <span className="min-w-0 truncate text-[10.5px] font-semibold uppercase tracking-[0.12em] text-foreground">
+        <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-foreground">
           {title}
         </span>
         {badge !== undefined ? (
-          <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full border border-border/60 px-1 text-[9px] font-semibold tabular-nums text-muted-foreground">
+          <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full border border-border/60 px-1 text-[10.5px] font-semibold tabular-nums text-muted-foreground">
             {badge}
           </span>
         ) : null}
         {description ? (
-          <span className="min-w-0 truncate text-[10px] font-normal normal-case tracking-normal text-muted-foreground">
+          <span className="min-w-0 truncate text-[11px] font-normal normal-case tracking-normal text-muted-foreground">
             {description}
           </span>
         ) : null}

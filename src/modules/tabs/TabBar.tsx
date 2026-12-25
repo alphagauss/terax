@@ -325,7 +325,7 @@ export function TabBar({
                     <div
                       data-tab-id={t.id}
                       className={cn(
-                        "flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-interactive-active text-xs text-foreground",
+                        "flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-interactive-active text-[13px] text-foreground",
                         compact ? "px-1.5" : "px-2",
                       )}
                     >
@@ -439,7 +439,7 @@ export function TabBar({
                     }
                   }}
                   className={cn(
-                    "group relative z-[1] h-7 flex-none justify-between gap-1.5 rounded-md bg-transparent text-xs transition-colors data-active:bg-transparent dark:data-active:bg-transparent",
+                    "group relative z-[1] h-7 flex-none justify-between gap-1.5 rounded-md bg-transparent text-[13px] transition-colors data-active:bg-transparent dark:data-active:bg-transparent",
                     isNew && "terax-tab-in",
                     isActive
                       ? "text-foreground"

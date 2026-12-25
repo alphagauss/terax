@@ -97,7 +97,7 @@ export function AiSidebarPanel({
   return (
     <div
       data-ai-sidebar-panel
-      className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-[12px] dark:bg-sidebar"
+      className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-[13px] dark:bg-sidebar"
     >
       <ChatDisplayContext value={visible}>
         {sessionId ? (
@@ -175,7 +175,7 @@ function Body({
         {helpers.messages.length === 0 && !hasCommands && !hasDeliveries ? (
           <EmptyState />
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col [&_.text-sm]:text-[12px] [&_p]:leading-relaxed">
+          <div className="flex min-h-0 flex-1 flex-col [&_.text-sm]:text-[13px] [&_p]:leading-relaxed">
             <AiChatView
               sessionId={sessionId}
               messages={helpers.messages}

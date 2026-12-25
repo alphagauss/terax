@@ -221,7 +221,7 @@ export function CommandPalette({
                 <CommandItem
                   value="theme:back"
                   onSelect={exitThemes}
-                  className="text-[12.5px]"
+                  className="text-[13px]"
                 >
                   <HugeiconsIcon
                     icon={ArrowTurnBackwardIcon}
@@ -235,7 +235,7 @@ export function CommandPalette({
                     key={t.id}
                     value={`theme:${t.id}`}
                     onSelect={() => commitTheme(t.id)}
-                    className="text-[12.5px]"
+                    className="text-[13px]"
                   >
                     <span className="truncate">{t.name}</span>
                     {t.id === themeId ? (
@@ -293,7 +293,7 @@ export function CommandPalette({
                         key={`hist:${cmd}`}
                         value={`hist:${cmd}`}
                         onSelect={() => runHistory(cmd)}
-                        className="text-[12.5px]"
+                        className="text-[13px]"
                       >
                         <HugeiconsIcon
                           icon={TerminalIcon}
@@ -301,7 +301,7 @@ export function CommandPalette({
                           strokeWidth={1.75}
                           className="text-muted-foreground"
                         />
-                        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">
+                        <span className="min-w-0 flex-1 truncate font-mono text-xs">
                           {cmd}
                         </span>
                       </CommandItem>
@@ -314,7 +314,7 @@ export function CommandPalette({
                 <CommandItem
                   value="hint:>"
                   onSelect={() => setQuery(">")}
-                  className="text-[12.5px]"
+                  className="text-[13px]"
                 >
                   <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
                     &gt;
@@ -368,7 +368,7 @@ function ActionItem({
       value={`cmd:${item.id}`}
       disabled={!!item.disabledReason}
       onSelect={onRun}
-      className="text-[12.5px]"
+      className="text-[13px]"
     >
       {item.icon ? (
         <HugeiconsIcon
@@ -410,7 +410,7 @@ function AsyncBody({
     return (
       <>
         <StatusItem label={t("ui.searchFailed")} tone="error" />
-        <CommandItem value="retry" onSelect={onRetry} className="text-[12.5px]">
+        <CommandItem value="retry" onSelect={onRetry} className="text-[13px]">
           <span>{t("ui.retry")}</span>
         </CommandItem>
       </>
@@ -432,7 +432,7 @@ function StatusItem({
     <CommandItem
       value={`status:${label}`}
       disabled
-      className="text-[12.5px] font-normal"
+      className="text-[13px] font-normal"
     >
       {tone === "error" ? (
         <HugeiconsIcon

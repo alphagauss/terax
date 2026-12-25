@@ -330,7 +330,7 @@ export const WorkspaceSearchPanel = forwardRef<
               placeholder={t("excludePlaceholder")}
               onChange={setExcludeInput}
             />
-            <p className="text-[11px] leading-4 text-muted-foreground">
+            <p className="text-xs leading-4 text-muted-foreground">
               {t("ignoreHint")}
             </p>
           </div>
@@ -360,14 +360,14 @@ export const WorkspaceSearchPanel = forwardRef<
             <EmptyState>{t("noResults")}</EmptyState>
           ) : (
             <>
-              <div className="px-2 pb-1 text-[11px] tabular-nums text-muted-foreground">
+              <div className="px-2 pb-1 text-xs tabular-nums text-muted-foreground">
                 {t("summary", {
                   files: groups.length,
                   matches: response?.hits.length ?? 0,
                 })}
               </div>
               {response?.truncated ? (
-                <div className="mx-2 mb-1 rounded border border-warning/35 bg-warning/8 px-2 py-1 text-[11px] text-warning">
+                <div className="mx-2 mb-1 rounded border border-warning/35 bg-warning/8 px-2 py-1 text-xs text-warning">
                   {t("truncated", { count: SEARCH_RESULT_LIMIT })}
                 </div>
               ) : null}

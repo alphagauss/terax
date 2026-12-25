@@ -1618,7 +1618,7 @@ function ListHeader({
           <span className="min-w-0 truncate text-[13px] font-medium leading-none text-foreground">
             {t(staged ? "groups.staged" : "groups.changes")}
           </span>
-          <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full border border-border/60 px-1 text-[9.5px] font-semibold tabular-nums text-muted-foreground">
+          <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full border border-border/60 px-1 text-[10.5px] font-semibold tabular-nums text-muted-foreground">
             {count}
           </span>
         </button>
@@ -1727,7 +1727,7 @@ const EntryRow = memo(function EntryRow({
           {pathLabel ? (
             <span
               className={cn(
-                "min-w-0 flex-1 truncate text-[10px] leading-none text-muted-foreground",
+                "min-w-0 flex-1 truncate text-[11.5px] leading-none text-muted-foreground",
                 isDeleted && "line-through",
               )}
             >

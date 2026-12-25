@@ -180,7 +180,7 @@ function isActivityBarSize(value: string): value is ActivityBarSize {
 function Badge({ value }: { value: number | undefined }) {
   if (!value || value <= 0) return null;
   return (
-    <span className="relative z-20 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-sidebar-primary px-1 text-[9px] font-semibold leading-none tabular-nums text-white">
+    <span className="relative z-20 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-sidebar-primary px-1 text-[10px] font-semibold leading-none tabular-nums text-white">
       {value > 99 ? "99+" : value}
     </span>
   );
@@ -524,7 +524,7 @@ function NavigationItems({
                       : "h-12 w-11 justify-center"),
                   appearance === "icons" && "size-7 justify-center",
                   appearance === "tabs" &&
-                    "h-7 max-w-44 justify-center gap-1.5 px-2.5 text-[11px] font-medium",
+                    "h-7 max-w-44 justify-center gap-1.5 px-2.5 text-xs font-medium",
                   active
                     ? "text-activity-bar-selected-foreground"
                     : "hover:text-foreground",

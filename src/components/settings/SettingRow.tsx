@@ -17,11 +17,9 @@ export function SettingRow({
   return (
     <div className="flex min-w-0 flex-col gap-2 px-3 py-2 @min-[30rem]:flex-row @min-[30rem]:items-center @min-[30rem]:justify-between @min-[30rem]:gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[12.5px] leading-[18px] font-medium">
-          {title}
-        </span>
+        <span className="text-[13px] leading-[18px] font-medium">{title}</span>
         {description ? (
-          <span className="text-[11px] leading-4 text-muted-foreground break-words">
+          <span className="text-xs leading-4 text-muted-foreground break-words">
             {description}
           </span>
         ) : null}

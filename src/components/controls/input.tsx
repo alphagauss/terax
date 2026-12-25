@@ -20,7 +20,7 @@ export function Input({
     <BaseInput
       {...props}
       className={cn(
-        "h-8 rounded-md px-2.5 py-1 text-xs leading-4 md:text-xs duration-control ease-standard",
+        "h-8 rounded-md px-2.5 py-1 text-[13px] leading-4 md:text-[13px] duration-control ease-standard",
         focusTone === "neutral"
           ? "focus-visible:border-foreground/30 focus-visible:ring-0"
           : "border-input bg-background/75 focus-visible:border-ring focus-visible:ring-0",

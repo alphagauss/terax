@@ -1,6 +1,6 @@
 /**
  * 本文件提供项目级 Select 包装组件。
- * 默认采用 12px 字号和 32px 控件高度，统一焦点反馈，保留调用方的尺寸与样式覆盖。
+ * 默认采用 13px 字号和 32px 控件高度，统一焦点反馈，保留调用方的尺寸与样式覆盖。
  */
 
 import {
@@ -31,7 +31,7 @@ export function SelectTrigger({
     <BaseTrigger
       size={size}
       className={cn(
-        "min-w-0 max-w-full rounded-md px-2.5 py-1 text-xs leading-4 data-[size=default]:h-8 data-[size=sm]:h-7 duration-control ease-standard focus-visible:border-transparent focus-visible:ring-0",
+        "min-w-0 max-w-full rounded-md px-2.5 py-1 text-[13px] leading-4 data-[size=default]:h-8 data-[size=sm]:h-7 duration-control ease-standard focus-visible:border-transparent focus-visible:ring-0",
         className,
       )}
       {...props}
@@ -52,14 +52,14 @@ export function SelectContent({
   );
 }
 
-/** 单行菜单项默认采用 12px 字号和紧凑行高，多行内容仍可自然撑开。 */
+/** 单行菜单项默认采用 13px 字号和紧凑行高，多行内容仍可自然撑开。 */
 export function SelectItem({
   className,
   ...props
 }: ComponentProps<typeof BaseItem>) {
   return (
     <BaseItem
-      className={cn("rounded-md text-xs leading-4", className)}
+      className={cn("rounded-md text-[13px] leading-4", className)}
       {...props}
     />
   );

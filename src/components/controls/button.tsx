@@ -9,7 +9,7 @@ import type { ComponentProps } from "react";
 const sizes = {
   default: "h-8 gap-2 px-3",
   sm: "h-7 gap-1.5 px-2",
-  xs: "h-6 gap-1 px-1.5",
+  xs: "h-6 gap-1 px-1.5 text-xs",
   lg: "h-9 gap-2 px-4",
   icon: "size-8",
   "icon-sm": "size-7",
@@ -68,7 +68,7 @@ export function Button({
       data-variant={variant}
       size={size}
       className={cn(
-        "rounded-md text-xs leading-4 duration-control ease-standard focus-visible:border-transparent focus-visible:ring-0 data-[variant=outline]:focus-visible:border-border",
+        "rounded-md text-[13px] leading-4 duration-control ease-standard focus-visible:border-transparent focus-visible:ring-0 data-[variant=outline]:focus-visible:border-border",
         sizes[size],
         baseVariant === "ghost" && ghostBackground,
         color,

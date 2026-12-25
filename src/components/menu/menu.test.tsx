@@ -20,7 +20,7 @@ describe("project menu defaults", () => {
       "min-w-44 rounded-2xl p-1",
     );
     expect(classNameOf(DropdownMenuItem({}))).toContain(
-      "gap-2 rounded-xl px-2.5 py-1.5 text-xs",
+      "gap-2 rounded-xl px-2.5 py-1.5 text-[13px]",
     );
   });
 

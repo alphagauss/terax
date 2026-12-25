@@ -15,7 +15,7 @@ export function Textarea({
     <BaseTextarea
       {...props}
       className={cn(
-        "rounded-md px-2.5 py-2 text-xs leading-[18px] md:text-xs duration-control ease-standard focus-visible:border-foreground/30 focus-visible:ring-0",
+        "rounded-md px-2.5 py-2 text-[13px] leading-5 md:text-[13px] duration-control ease-standard focus-visible:border-foreground/30 focus-visible:ring-0",
         className,
       )}
     />
