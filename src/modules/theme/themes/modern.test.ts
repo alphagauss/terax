@@ -79,16 +79,16 @@ describe("Modern reference template", () => {
 });
 
 describe("Modern Git status colors", () => {
-  it("uses softer light file decorations and preserves editor Git colors", () => {
+  it("uses softer light file decorations and VS Code Light Modern editor Git colors", () => {
     expect(lightModernVariant.colors).toMatchObject({
       gitModified: "#95661C",
       gitAdded: "#698924",
       gitUntracked: "#1A7F1A",
       gitRenamed: "#1A7F1A",
       gitDeleted: "#B52020",
-      editorGitModified: "#2472C8",
-      editorGitAdded: "#0DBC79",
-      editorGitDeleted: "#CD3131",
+      editorGitModified: "#005FB8",
+      editorGitAdded: "#2EA043",
+      editorGitDeleted: "#F85149",
     });
   });
 
@@ -99,9 +99,9 @@ describe("Modern Git status colors", () => {
       gitUntracked: "#73C991",
       gitRenamed: "#73C991",
       gitDeleted: "#C74E39",
-      editorGitModified: "#0451A5",
-      editorGitAdded: "#107C10",
-      editorGitDeleted: "#CD3131",
+      editorGitModified: "#0078D4",
+      editorGitAdded: "#2EA043",
+      editorGitDeleted: "#F85149",
     });
   });
 });

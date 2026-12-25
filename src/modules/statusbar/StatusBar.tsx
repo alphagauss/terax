@@ -61,7 +61,7 @@ export function StatusBar({
 }: Props) {
   const { t } = useTranslation("statusbar");
   return (
-    <footer className="app-status-bar border-t border-layout-divider bg-sidebar dark:bg-card/60">
+    <footer className="app-status-bar border-t border-layout-divider bg-sidebar dark:bg-card">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <WorkspaceEnvSelector
           onSelect={onWorkspaceChange}

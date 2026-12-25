@@ -138,7 +138,7 @@ const chrome = EditorView.theme({
   ".cm-tooltip": {
     backgroundColor: "color-mix(in srgb, var(--popover) 94%, transparent)",
     color: "var(--popover-foreground)",
-    border: "1px solid var(--border)",
+    border: "1px solid var(--input)",
     borderRadius: "8px",
     boxShadow:
       "0 8px 24px color-mix(in srgb, black 18%, transparent), 0 2px 6px color-mix(in srgb, black 10%, transparent)",

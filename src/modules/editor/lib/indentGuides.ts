@@ -191,6 +191,10 @@ export function indentGuides(): Extension {
       },
       "&": {
         "--cm-indent-guide-color":
+          "color-mix(in srgb, var(--foreground) 14%, transparent)",
+      },
+      ".dark &": {
+        "--cm-indent-guide-color":
           "color-mix(in srgb, var(--foreground) 18%, transparent)",
       },
     }),
