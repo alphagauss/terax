@@ -33,16 +33,24 @@ export function laneColor(index: number): LaneColor {
   return LANE_COLORS[index % LANE_COLORS.length];
 }
 
-const REF_COLORS = {
-  local: "#3b82f6",
-  remote: "#8b5cf6",
+export const REF_ROLE_COLORS = {
+  head: "#3b82f6",
+  upstream: "#8b5cf6",
+  base: "#f97316",
   tag: "#f59e0b",
 } as const;
 
-/** 本地分支优先于远端与标签，使 HEAD 所在分支保持最醒目的颜色。 */
-function refColor(commit: GitLogEntry): LaneColor | undefined {
-  for (const kind of ["local", "remote", "tag"] as const) {
-    if (commit.refs.some((ref) => ref.kind === kind)) return REF_COLORS[kind];
+function hasRole(
+  commit: GitLogEntry,
+  role: GitLogEntry["refs"][number]["role"],
+): boolean {
+  return commit.refs.some((ref) => ref.role === role);
+}
+
+/** 分支角色决定节点自身配色；仅分支语义参与轨道染色，避免标签覆盖主干分色。 */
+function branchNodeColor(commit: GitLogEntry): LaneColor | undefined {
+  for (const role of ["head", "upstream", "base"] as const) {
+    if (hasRole(commit, role)) return REF_ROLE_COLORS[role];
   }
   return undefined;
 }
@@ -71,9 +79,15 @@ export type GraphState = {
   lanes: (string | null)[];
   // `laneColors[i]` 是该轨道下一个提交继承的颜色。
   laneColors: (LaneColor | null)[];
+  // `laneIsBase[i]` 标记该轨道是否属于基准主分支血统，用于在分叉汇合后切回基准色。
+  laneIsBase: boolean[];
 };
 
-export const EMPTY_GRAPH_STATE: GraphState = { lanes: [], laneColors: [] };
+export const EMPTY_GRAPH_STATE: GraphState = {
+  lanes: [],
+  laneColors: [],
+  laneIsBase: [],
+};
 
 function trimTrailing(lanes: (string | null)[]): (string | null)[] {
   let end = lanes.length;
@@ -98,9 +112,11 @@ export function layoutGraph(
 ): { rows: GraphRow[]; state: GraphState } {
   const lanes: (string | null)[] = previous.lanes.slice();
   const laneColors: (LaneColor | null)[] = previous.laneColors.slice();
+  const laneIsBase: boolean[] = previous.laneIsBase.slice();
   const rows: GraphRow[] = [];
 
   while (laneColors.length < lanes.length) laneColors.push(null);
+  while (laneIsBase.length < lanes.length) laneIsBase.push(false);
   const colorAt = (lane: number): LaneColor =>
     laneColors[lane] ?? laneColor(lane);
 
@@ -119,13 +135,22 @@ export function layoutGraph(
       if (lane === lanes.length) {
         lanes.push(null);
         laneColors.push(null);
+        laneIsBase.push(false);
       }
     }
 
     const lanesBefore = lanes.slice();
     const colorsBefore = laneColors.slice();
+    const baseBefore = laneIsBase.slice();
     const inheritedColor = colorsBefore[lane] ?? laneColor(lane);
-    const nodeColor = refColor(commit) ?? inheritedColor;
+    const hasBaseRef = hasRole(commit, "base");
+    const claimedBase = claiming.some((idx) => baseBefore[idx]);
+    const isBaseLineage = hasBaseRef || claimedBase;
+    const explicitColor = branchNodeColor(commit);
+    // 分叉后的基准轨道汇入共同祖先时，共同祖先及以下切换为基准色；若节点本身是 HEAD，节点保留蓝色而向下沿用基准色。
+    const nodeColor =
+      explicitColor ?? (isBaseLineage ? REF_ROLE_COLORS.base : inheritedColor);
+    const outgoingColor = isBaseLineage ? REF_ROLE_COLORS.base : nodeColor;
     const topEdges: GraphEdge[] = [];
 
     // Passthrough lanes (top half): every lane that had a value and is not
@@ -161,11 +186,13 @@ export function layoutGraph(
     for (const idx of claiming) {
       lanes[idx] = null;
       laneColors[idx] = null;
+      laneIsBase[idx] = false;
     }
     if (claiming.length === 0) {
       // Reserve the freshly allocated lane temporarily.
       lanes[lane] = null;
       laneColors[lane] = null;
+      laneIsBase[lane] = false;
     }
 
     // Place parents.
@@ -174,7 +201,8 @@ export function layoutGraph(
     if (parents.length > 0) {
       // First parent stays in commit's lane.
       lanes[lane] = parents[0];
-      laneColors[lane] = nodeColor;
+      laneColors[lane] = outgoingColor;
+      laneIsBase[lane] = isBaseLineage;
 
       // Additional parents → reuse existing lane or allocate new.
       for (let p = 1; p < parents.length; p++) {
@@ -185,9 +213,11 @@ export function layoutGraph(
           if (parentLane === lanes.length) {
             lanes.push(null);
             laneColors.push(null);
+            laneIsBase.push(false);
           }
           lanes[parentLane] = parentSha;
           laneColors[parentLane] = laneColor(parentLane);
+          laneIsBase[parentLane] = false;
         }
         if (parentLane !== lane) {
           bottomEdges.push({
@@ -222,6 +252,7 @@ export function layoutGraph(
     if (trimmed.length !== lanes.length) {
       lanes.length = trimmed.length;
       laneColors.length = trimmed.length;
+      laneIsBase.length = trimmed.length;
     }
 
     const widestLane = Math.max(lanesBefore.length, lanes.length, lane + 1);
@@ -238,6 +269,10 @@ export function layoutGraph(
 
   return {
     rows,
-    state: { lanes: lanes.slice(), laneColors: laneColors.slice() },
+    state: {
+      lanes: lanes.slice(),
+      laneColors: laneColors.slice(),
+      laneIsBase: laneIsBase.slice(),
+    },
   };
 }

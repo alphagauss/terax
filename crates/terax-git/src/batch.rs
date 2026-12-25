@@ -10,8 +10,8 @@ use crate::operations::{
 };
 use crate::process::ensure_success;
 use crate::types::{
-    GitLineStats, GitOutput, GitPanelDiffStats, GitPanelSnapshot, GitRepoInfo, GitStatusSnapshot,
-    MAX_OUTPUT_BYTES,
+    GitLineStats, GitLogRefKind, GitOutput, GitPanelDiffStats, GitPanelSnapshot, GitRepoInfo,
+    GitStatusSnapshot, MAX_OUTPUT_BYTES,
 };
 use crate::utils::is_safe_pathspec;
 use terax_core::modules::remote::git_service::{self, GitBatchKind};
@@ -138,8 +138,106 @@ pub(super) fn snapshot_from_status(
 pub(super) struct HistoryRead {
     pub remote_names: std::collections::HashSet<String>,
     pub current_branch: Option<String>,
-    pub upstream_label: Option<String>,
+    pub upstream_ref: Option<(String, GitLogRefKind)>,
+    pub base_ref: Option<(String, GitLogRefKind)>,
     pub output: GitOutput,
+}
+
+/// 按当前分支的远端优先顺序单次查询并解析基准主分支引用，与 git_batch.sh 保持完全一致。
+fn resolve_local_base_ref(
+    path: &str,
+    workspace: &WorkspaceEnv,
+    remote_names: &[String],
+    current_branch: Option<&str>,
+    upstream_full: Option<&str>,
+) -> Result<Option<String>> {
+    use crate::process::run_git;
+    use crate::types::DEFAULT_TIMEOUT_SECS;
+
+    let head_ref = current_branch.map(|branch| format!("refs/heads/{branch}"));
+    let has_origin = remote_names.iter().any(|name| name == "origin");
+    let base_remote = upstream_full
+        .and_then(|value| value.strip_prefix("refs/remotes/"))
+        .and_then(|rest| rest.split_once('/'))
+        .map(|(remote, _)| remote)
+        .or_else(|| {
+            if has_origin {
+                Some("origin")
+            } else if remote_names.len() == 1 {
+                Some(remote_names[0].as_str())
+            } else {
+                None
+            }
+        });
+
+    let mut patterns: Vec<String> = Vec::with_capacity(8);
+    if let Some(remote) = base_remote.filter(|&remote| remote != "origin") {
+        patterns.push(format!("refs/remotes/{remote}/HEAD"));
+        patterns.push(format!("refs/remotes/{remote}/main"));
+        patterns.push(format!("refs/remotes/{remote}/master"));
+    }
+    if has_origin {
+        patterns.push("refs/remotes/origin/HEAD".into());
+        patterns.push("refs/remotes/origin/main".into());
+        patterns.push("refs/remotes/origin/master".into());
+    }
+    patterns.push("refs/heads/main".into());
+    patterns.push("refs/heads/master".into());
+
+    let mut args = vec![
+        "for-each-ref".to_string(),
+        "--format=%(refname) %(symref)".into(),
+    ];
+    args.extend(patterns.iter().cloned());
+    let output = run_git(workspace, Some(path), args, DEFAULT_TIMEOUT_SECS)?;
+    if output.timed_out {
+        return Err(GitError::TimedOut("git for-each-ref"));
+    }
+    if output.exit_code != Some(0) {
+        return Ok(None);
+    }
+
+    let primary_head = base_remote.map(|remote| format!("refs/remotes/{remote}/HEAD"));
+    let mut primary_sym = None;
+    let mut origin_sym = None;
+    let mut existing = std::collections::HashSet::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let mut parts = line.splitn(2, ' ');
+        let Some(refname) = parts.next().filter(|value| !value.is_empty()) else {
+            continue;
+        };
+        let symref = parts.next().unwrap_or("").trim();
+        if primary_head.as_deref() == Some(refname) && !symref.is_empty() {
+            primary_sym = Some(symref.to_string());
+        } else if refname == "refs/remotes/origin/HEAD" && !symref.is_empty() {
+            origin_sym = Some(symref.to_string());
+        } else {
+            existing.insert(refname.to_string());
+        }
+    }
+
+    let base = primary_sym.or(origin_sym).or_else(|| {
+        patterns
+            .into_iter()
+            .find(|candidate| !candidate.ends_with("/HEAD") && existing.contains(candidate))
+    });
+
+    if base.as_deref().is_some_and(|candidate| {
+        Some(candidate) == head_ref.as_deref() || Some(candidate) == upstream_full
+    }) {
+        return Ok(None);
+    }
+    Ok(base)
+}
+
+fn parse_full_ref_label(reference: &str) -> (String, GitLogRefKind) {
+    if let Some(label) = reference.strip_prefix("refs/remotes/") {
+        (label.to_string(), GitLogRefKind::Remote)
+    } else if let Some(label) = reference.strip_prefix("refs/heads/") {
+        (label.to_string(), GitLogRefKind::Local)
+    } else {
+        (reference.to_string(), GitLogRefKind::Local)
+    }
 }
 
 pub(super) fn history(
@@ -165,7 +263,37 @@ pub(super) fn history(
                 run_git(workspace, Some(path), args, DEFAULT_TIMEOUT_SECS)?,
             );
         }
+        let remote_output = output(&values, "remote")?;
+        if remote_output.timed_out {
+            return Err(GitError::TimedOut("git remote"));
+        }
+        let remote_list: Vec<String> = String::from_utf8_lossy(&remote_output.stdout)
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect();
+        let current_branch = first_line(output(&values, "branch")?)?;
         let upstream = first_line(output(&values, "upstream")?)?;
+        let base = resolve_local_base_ref(
+            path,
+            workspace,
+            &remote_list,
+            current_branch.as_deref(),
+            upstream.as_deref(),
+        )?;
+        values.insert(
+            "base".into(),
+            GitOutput {
+                stdout: base
+                    .as_ref()
+                    .map(|value| format!("{value}\n").into_bytes())
+                    .unwrap_or_default(),
+                stderr: Vec::new(),
+                exit_code: Some(0),
+                timed_out: false,
+                truncated: false,
+            },
+        );
         let mut args = vec![
             "log".to_string(),
             "--no-color".into(),
@@ -178,6 +306,9 @@ pub(super) fn history(
         ];
         if let Some(upstream) = upstream {
             args.push(upstream);
+        }
+        if let Some(base) = base {
+            args.push(base);
         }
         args.push("--".into());
         values.insert(
@@ -202,20 +333,18 @@ fn history_from_outputs(values: &mut HashMap<String, GitOutput>) -> Result<Histo
         .map(str::to_string)
         .collect();
     let current_branch = first_line(output(values, "branch")?)?;
-    let upstream_label = first_line(output(values, "upstream")?)?.map(|reference| {
-        reference
-            .strip_prefix("refs/remotes/")
-            .or_else(|| reference.strip_prefix("refs/heads/"))
-            .unwrap_or(&reference)
-            .to_string()
-    });
+    let upstream_ref =
+        first_line(output(values, "upstream")?)?.map(|reference| parse_full_ref_label(&reference));
+    let base_ref =
+        first_line(output(values, "base")?)?.map(|reference| parse_full_ref_label(&reference));
     let output = values
         .remove("log")
         .ok_or_else(|| GitError::command("Git read", "missing log"))?;
     Ok(HistoryRead {
         remote_names,
         current_branch,
-        upstream_label,
+        upstream_ref,
+        base_ref,
         output,
     })
 }
@@ -440,12 +569,22 @@ mod tests {
             history_from_outputs(&mut run(GitBatchKind::History { limit: 40, skip: 0 })).unwrap();
         assert_eq!(native.remote_names, batch.remote_names);
         assert_eq!(native.current_branch, batch.current_branch);
-        assert_eq!(native.upstream_label, batch.upstream_label);
+        assert_eq!(native.upstream_ref, batch.upstream_ref);
+        assert_eq!(native.base_ref, batch.base_ref);
         assert_eq!(native.output.stdout, batch.output.stdout);
         let page =
             history_from_outputs(&mut run(GitBatchKind::History { limit: 1, skip: 1 })).unwrap();
         assert_eq!(page.output.exit_code, Some(0));
         assert!(page.output.stdout.is_empty());
+
+        // 切到特性分支后，本地与批次脚本解析出的基准主分支和日志须完全一致。
+        git(&["checkout", "-q", "-b", "feature/base-parity"]);
+        let native_feat = history(&root, &env, 40, 0).unwrap();
+        let batch_feat =
+            history_from_outputs(&mut run(GitBatchKind::History { limit: 40, skip: 0 })).unwrap();
+        assert!(native_feat.base_ref.is_some());
+        assert_eq!(native_feat.base_ref, batch_feat.base_ref);
+        assert_eq!(native_feat.output.stdout, batch_feat.output.stdout);
 
         // 超过 Windows 命令行上限的路径清单仍经同一个输入管道传输。
         let paths: Vec<_> = (0..12)

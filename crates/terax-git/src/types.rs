@@ -194,12 +194,22 @@ pub struct GitFileHistoryEntry {
     pub original_path: Option<String>,
 }
 
-/// 提交装饰引用，保留本地、远端和标签的类别供界面区分展示。
-#[derive(Serialize, Debug, PartialEq, Eq)]
+/// 提交装饰引用，保留本地、远端和标签的类别供界面区分图标。
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum GitLogRefKind {
     Local,
     Remote,
+    Tag,
+}
+
+/// 引用在提交图谱中的语义角色，区分当前分支、跟踪分支、基准主分支与标签。
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum GitLogRefRole {
+    Head,
+    Upstream,
+    Base,
     Tag,
 }
 
@@ -208,6 +218,7 @@ pub enum GitLogRefKind {
 pub struct GitLogRef {
     pub label: String,
     pub kind: GitLogRefKind,
+    pub role: GitLogRefRole,
 }
 
 #[derive(Serialize)]

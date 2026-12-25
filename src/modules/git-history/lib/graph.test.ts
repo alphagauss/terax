@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GitLogEntry } from "@/modules/ai/lib/native";
-import { LANE_COLORS, laneColor, layoutGraph } from "./graph";
+import { LANE_COLORS, REF_ROLE_COLORS, laneColor, layoutGraph } from "./graph";
 
 function commit(sha: string, parents: string[]): GitLogEntry {
   return { sha, parents, refs: [] } as unknown as GitLogEntry;
@@ -44,45 +44,157 @@ describe("layoutGraph", () => {
     }
   });
 
-  it("inherits a remote reference color through its ancestor lane", () => {
-    const remote = "#8b5cf6";
+  it("inherits an upstream reference color through its ancestor lane", () => {
+    const upstream = REF_ROLE_COLORS.upstream;
     const { rows } = layoutGraph([
       {
         ...commit("C", ["B"]),
-        refs: [{ label: "origin/main", kind: "remote" }],
+        refs: [{ label: "origin/main", kind: "remote", role: "upstream" }],
       },
       commit("B", ["A"]),
       commit("A", []),
     ]);
 
-    expect(rows.map((row) => row.nodeColor)).toEqual([remote, remote, remote]);
+    expect(rows.map((row) => row.nodeColor)).toEqual([
+      upstream,
+      upstream,
+      upstream,
+    ]);
     expect(rows[0]?.bottomEdges).toContainEqual({
       kind: "straight",
       lane: 0,
-      color: remote,
+      color: upstream,
     });
   });
 
-  it("uses the local branch color when a commit has local and remote refs", () => {
+  it("uses the head color when a commit has head and upstream refs", () => {
     const { rows } = layoutGraph([
       {
         ...commit("C", ["B"]),
         refs: [
-          { label: "main", kind: "local" },
-          { label: "origin/main", kind: "remote" },
+          { label: "main", kind: "local", role: "head" },
+          { label: "origin/main", kind: "remote", role: "upstream" },
         ],
       },
       commit("B", []),
     ]);
 
-    expect(rows.map((row) => row.nodeColor)).toEqual(["#3b82f6", "#3b82f6"]);
+    expect(rows.map((row) => row.nodeColor)).toEqual([
+      REF_ROLE_COLORS.head,
+      REF_ROLE_COLORS.head,
+    ]);
+  });
+
+  it("switches to base color at the base commit and its ancestors in linear history", () => {
+    const { rows } = layoutGraph([
+      {
+        ...commit("D", ["C"]),
+        refs: [{ label: "upgrade/dsh-0.3", kind: "local", role: "head" }],
+      },
+      commit("C", ["B"]),
+      {
+        ...commit("B", ["A"]),
+        refs: [{ label: "origin/main", kind: "remote", role: "base" }],
+      },
+      commit("A", []),
+    ]);
+
+    expect(rows.map((row) => row.nodeColor)).toEqual([
+      REF_ROLE_COLORS.head,
+      REF_ROLE_COLORS.head,
+      REF_ROLE_COLORS.base,
+      REF_ROLE_COLORS.base,
+    ]);
+    expect(rows[2]?.topEdges).toContainEqual({
+      kind: "straight",
+      lane: 0,
+      color: REF_ROLE_COLORS.head,
+    });
+    expect(rows[2]?.bottomEdges).toContainEqual({
+      kind: "straight",
+      lane: 0,
+      color: REF_ROLE_COLORS.base,
+    });
+  });
+
+  it("switches the merge-base and ancestors to base color when head and base diverge", () => {
+    const log: GitLogEntry[] = [
+      {
+        ...commit("F", ["M"]),
+        refs: [{ label: "upgrade/dsh-0.3", kind: "local", role: "head" }],
+      },
+      {
+        ...commit("B", ["M"]),
+        refs: [{ label: "origin/main", kind: "remote", role: "base" }],
+      },
+      commit("M", ["A"]),
+      commit("A", []),
+    ];
+
+    const whole = layoutGraph(log).rows;
+    expect(whole.map((row) => row.nodeColor)).toEqual([
+      REF_ROLE_COLORS.head,
+      REF_ROLE_COLORS.base,
+      REF_ROLE_COLORS.base,
+      REF_ROLE_COLORS.base,
+    ]);
+
+    // 跨分页拼接仍保留基准主分支血统与汇合变色。
+    const page1 = layoutGraph(log.slice(0, 2));
+    const page2 = layoutGraph(log.slice(2), page1.state);
+    expect([...page1.rows, ...page2.rows].map((row) => row.nodeColor)).toEqual(
+      whole.map((row) => row.nodeColor),
+    );
+  });
+
+  it("keeps head node blue while coloring ancestors with base when head and base share a commit", () => {
+    const { rows } = layoutGraph([
+      {
+        ...commit("B", ["A"]),
+        refs: [
+          { label: "feat", kind: "local", role: "head" },
+          { label: "origin/main", kind: "remote", role: "base" },
+        ],
+      },
+      commit("A", []),
+    ]);
+
+    expect(rows.map((row) => row.nodeColor)).toEqual([
+      REF_ROLE_COLORS.head,
+      REF_ROLE_COLORS.base,
+    ]);
+    expect(rows[0]?.bottomEdges).toContainEqual({
+      kind: "straight",
+      lane: 0,
+      color: REF_ROLE_COLORS.base,
+    });
+  });
+
+  it("does not let tags override the active branch or base lane color", () => {
+    const { rows } = layoutGraph([
+      {
+        ...commit("C", ["B"]),
+        refs: [{ label: "origin/main", kind: "remote", role: "base" }],
+      },
+      {
+        ...commit("B", ["A"]),
+        refs: [{ label: "v1.0.0", kind: "tag", role: "tag" }],
+      },
+      commit("A", []),
+    ]);
+
+    expect(rows.map((row) => row.nodeColor)).toEqual([
+      REF_ROLE_COLORS.base,
+      REF_ROLE_COLORS.base,
+      REF_ROLE_COLORS.base,
+    ]);
   });
 
   it("keeps a merge's secondary-parent edge aligned with its target lane", () => {
     const { rows } = layoutGraph([
       {
         ...commit("D", ["C", "B"]),
-        refs: [{ label: "origin/main", kind: "remote" }],
+        refs: [{ label: "origin/main", kind: "remote", role: "upstream" }],
       },
       commit("C", ["A"]),
       commit("B", ["A"]),

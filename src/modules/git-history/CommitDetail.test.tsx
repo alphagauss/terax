@@ -125,4 +125,40 @@ it("普通提交也使用文件汇总且不显示合并基准提示", async () =
   );
   expect(container.textContent).toContain("filesChanged:3");
   expect(container.textContent).not.toContain("relativeToFirstParent");
+  expect(container.querySelector("[data-commit-refs]")).toBeNull();
+});
+
+it("存在分支与标签引用时在浮窗底部完整展示全部名称", async () => {
+  await render(
+    { state: "loaded", files, message: "" },
+    {
+      ...commit,
+      refs: [
+        {
+          label: "upgrade/dsh-0.3.0-rc.5-very-long-branch-name",
+          kind: "local",
+          role: "head",
+        },
+        {
+          label: "origin/upgrade/dsh-0.3.0-rc.5-very-long-branch-name",
+          kind: "remote",
+          role: "upstream",
+        },
+        { label: "origin/main", kind: "remote", role: "base" },
+        { label: "v0.3.0-rc.5", kind: "tag", role: "tag" },
+      ],
+    },
+  );
+
+  const footer = container.querySelector("[data-commit-refs]");
+  expect(footer).not.toBeNull();
+  expect(footer?.textContent).toContain(
+    "upgrade/dsh-0.3.0-rc.5-very-long-branch-name",
+  );
+  expect(footer?.textContent).toContain(
+    "origin/upgrade/dsh-0.3.0-rc.5-very-long-branch-name",
+  );
+  expect(footer?.textContent).toContain("origin/main");
+  expect(footer?.textContent).toContain("v0.3.0-rc.5");
+  expect(footer?.querySelector(".sr-only")).toBeNull();
 });

@@ -53,6 +53,7 @@ import {
 } from "@/modules/git-history/useCommitHistory";
 import { useCommitRowReveal } from "@/modules/git-history/useCommitRowReveal";
 import { GraphRail } from "@/modules/git-history/GraphRail";
+import { GitRefBadge } from "@/modules/git-history/GitRefBadge";
 import { layoutGraph } from "@/modules/git-history/lib/graph";
 import {
   flattenCommitRows,
@@ -63,9 +64,6 @@ import { OpenWorkingFileButton } from "@/modules/source-control/OpenWorkingFileB
 import { SourceControlLoading } from "@/modules/source-control/SourceControlLoading";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
-import CloudIcon from "@hugeicons/core-free-icons/CloudIcon";
-import GitBranchIcon from "@hugeicons/core-free-icons/GitBranchIcon";
-import Tag01Icon from "@hugeicons/core-free-icons/Tag01Icon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -594,8 +592,11 @@ export const GraphSection = memo(function GraphSection({
                     }}
                   />,
                 );
-              const refs = commit.refs.slice(0, 2);
-              const hasLocalRef = refs.some((ref) => ref.kind === "local");
+              const visibleRefs = commit.refs.slice(0, 2);
+              const overflowCount = commit.refs.length - visibleRefs.length;
+              const hasHeadRef = commit.refs.some((ref) => ref.role === "head");
+              const isHeadCommit =
+                headSha !== null ? commit.sha === headSha : hasHeadRef;
               return renderRow(
                 virtualRow,
                 <button
@@ -617,6 +618,7 @@ export const GraphSection = memo(function GraphSection({
                     rowHeight={ROW_HEIGHT}
                     maxLaneCount={graphRow.laneCount}
                     active={graph.expanded.has(commit.sha)}
+                    isHead={isHeadCommit}
                   />
                   <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
                     {commit.subject
@@ -626,13 +628,19 @@ export const GraphSection = memo(function GraphSection({
                         )
                       : t("noSubject")}
                   </span>
-                  {refs.map((ref) => (
+                  {visibleRefs.map((gitRef) => (
                     <GitRefBadge
-                      key={`${ref.kind}:${ref.label}`}
-                      ref={ref}
-                      iconOnly={hasLocalRef && ref.kind === "remote"}
+                      key={`${gitRef.role}:${gitRef.kind}:${gitRef.label}`}
+                      gitRef={gitRef}
+                      iconOnly={hasHeadRef && gitRef.role === "upstream"}
+                      className="ml-1"
                     />
                   ))}
+                  {overflowCount > 0 ? (
+                    <span className="ml-1 inline-flex h-5 shrink-0 items-center rounded border border-border/60 bg-muted/60 px-1 text-[10px] font-medium tabular-nums text-muted-foreground">
+                      +{overflowCount}
+                    </span>
+                  ) : null}
                   <span className="ml-1.5 w-6 shrink-0 text-right font-mono text-[9.5px] tabular-nums text-muted-foreground">
                     {relativeTime(commit.timestampSecs)}
                   </span>
@@ -709,56 +717,6 @@ export const GraphSection = memo(function GraphSection({
     </div>
   );
 });
-
-/** 将提交引用按 Git 类别渲染，避免本地与远端跟踪分支混为同一种标签。 */
-function GitRefBadge({
-  ref,
-  iconOnly = false,
-}: {
-  ref: GitLogEntry["refs"][number];
-  iconOnly?: boolean;
-}) {
-  const appearance =
-    ref.kind === "remote"
-      ? {
-          icon: CloudIcon,
-          iconClassName: "scale-[1.2]",
-          className:
-            "border-violet-500 bg-violet-500 text-white dark:text-black",
-        }
-      : ref.kind === "tag"
-        ? {
-            icon: Tag01Icon,
-            className:
-              "border-amber-600 bg-amber-600 text-white dark:text-black",
-          }
-        : {
-            icon: GitBranchIcon,
-            iconClassName: "scale-[1.2]",
-            className: "border-blue-500 bg-blue-500 text-white dark:text-black",
-          };
-
-  return (
-    <span
-      className={cn(
-        "ml-1 inline-flex h-5 max-w-28 shrink-0 items-center gap-1 truncate rounded border px-1.5 text-[11px] font-medium",
-        appearance.className,
-      )}
-    >
-      <HugeiconsIcon
-        icon={appearance.icon}
-        size={13}
-        strokeWidth={1.8}
-        className={cn("shrink-0", appearance.iconClassName)}
-      />
-      {iconOnly ? (
-        <span className="sr-only">{ref.label}</span>
-      ) : (
-        <span className="truncate">{ref.label}</span>
-      )}
-    </span>
-  );
-}
 
 function GraphPlaceholder({ children }: { children: ReactNode }) {
   return (

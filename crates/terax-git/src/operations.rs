@@ -19,9 +19,9 @@ use crate::process::{
 use crate::types::{
     DiscardEntry, GitBranchEntry, GitBranchListResult, GitCommitFileChange, GitCommitResult,
     GitDiffContentResult, GitDiffResult, GitDiffSide, GitFileHistoryEntry, GitFileLineStats,
-    GitLineStats, GitLogEntry, GitLogRef, GitLogRefKind, GitOutput, GitPanelDiffStats,
-    GitPanelSnapshot, GitProgress, GitPushResult, GitQuickDiffBaseline, GitRepoInfo,
-    GitStatusSnapshot, TextSource, DEFAULT_TIMEOUT_SECS, MAX_FILE_BYTES,
+    GitLineStats, GitLogEntry, GitLogRef, GitLogRefKind, GitLogRefRole, GitOutput,
+    GitPanelDiffStats, GitPanelSnapshot, GitProgress, GitPushResult, GitQuickDiffBaseline,
+    GitRepoInfo, GitStatusSnapshot, TextSource, DEFAULT_TIMEOUT_SECS, MAX_FILE_BYTES,
 };
 use crate::utils::{
     authorized_repo_root, batch_repo_root, canonical_dir, is_safe_pathspec, resolve_within_repo,
@@ -901,7 +901,8 @@ pub fn log(
     let crate::batch::HistoryRead {
         remote_names,
         current_branch,
-        upstream_label,
+        upstream_ref,
+        base_ref,
         output,
     } = crate::batch::history(&repo_root.git_path, workspace, bounded, skip)?;
     if output.timed_out {
@@ -919,6 +920,12 @@ pub fn log(
         return ensure_success(&output, "git log failed").map(|_| Vec::new());
     }
     let stdout = std::str::from_utf8(&output.stdout).unwrap_or("");
+    let upstream_ref = upstream_ref
+        .as_ref()
+        .map(|(label, kind)| (label.as_str(), *kind));
+    let base_ref = base_ref
+        .as_ref()
+        .map(|(label, kind)| (label.as_str(), *kind));
     let mut entries: Vec<GitLogEntry> = Vec::with_capacity(bounded as usize);
     for line in stdout.lines() {
         if let Some(entry) = parse_log_header(line.trim_end_matches('\r'), |refs| {
@@ -926,7 +933,8 @@ pub fn log(
                 refs,
                 &remote_names,
                 current_branch.as_deref(),
-                upstream_label.as_deref(),
+                upstream_ref,
+                base_ref,
             )
         }) {
             entries.push(entry);
@@ -1041,14 +1049,15 @@ pub fn file_history(
         .collect())
 }
 
-/// 将提交装饰转换为稳定类别；已检出分支只保留当前分支、upstream 与标签。
+/// 将提交装饰转换为稳定类别与语义角色；只保留当前分支/HEAD、upstream、基准主分支与标签。
 fn parse_log_refs(
     decorations: &str,
     remote_names: &HashSet<String>,
     current_branch: Option<&str>,
-    upstream: Option<&str>,
+    upstream: Option<(&str, GitLogRefKind)>,
+    base: Option<(&str, GitLogRefKind)>,
 ) -> Vec<GitLogRef> {
-    decorations
+    let mut refs: Vec<GitLogRef> = decorations
         .split(',')
         .map(str::trim)
         .filter(|value| !value.is_empty())
@@ -1057,12 +1066,14 @@ fn parse_log_refs(
                 return Some(GitLogRef {
                     label: label.to_string(),
                     kind: GitLogRefKind::Local,
+                    role: GitLogRefRole::Head,
                 });
             }
             if let Some(label) = value.strip_prefix("tag: ") {
                 return Some(GitLogRef {
                     label: label.to_string(),
                     kind: GitLogRefKind::Tag,
+                    role: GitLogRefRole::Tag,
                 });
             }
 
@@ -1078,23 +1089,35 @@ fn parse_log_refs(
             } else {
                 GitLogRefKind::Local
             };
-            if current_branch.is_some()
-                && match &kind {
-                    GitLogRefKind::Remote => Some(source) != upstream,
-                    GitLogRefKind::Local => {
-                        Some(source) != current_branch && Some(source) != upstream
-                    }
-                    GitLogRefKind::Tag => false,
-                }
-            {
+            let matches_upstream = upstream == Some((source, kind));
+            let matches_base = base == Some((source, kind));
+            let matches_current = kind == GitLogRefKind::Local && Some(source) == current_branch;
+
+            let role = if matches_current || (current_branch.is_none() && source == "HEAD") {
+                GitLogRefRole::Head
+            } else if matches_upstream {
+                GitLogRefRole::Upstream
+            } else if matches_base {
+                GitLogRefRole::Base
+            } else {
                 return None;
-            }
+            };
             Some(GitLogRef {
                 label: source.to_string(),
                 kind,
+                role,
             })
         })
-        .collect()
+        .collect();
+
+    // 稳定按语义角色排序，保证当前分支与跟踪/基准分支展示优先级一致。
+    refs.sort_by_key(|reference| match reference.role {
+        GitLogRefRole::Head => 0u8,
+        GitLogRefRole::Upstream => 1u8,
+        GitLogRefRole::Base => 2u8,
+        GitLogRefRole::Tag => 3u8,
+    });
+    refs
 }
 
 pub fn show_commit_diff(
@@ -2046,28 +2069,65 @@ mod tests {
     }
 
     #[test]
-    fn parse_log_refs_keeps_branches_and_tags_but_skips_remote_head() {
+    fn parse_log_refs_keeps_branches_base_and_tags_but_skips_remote_head() {
         let remote_names = HashSet::from(["origin".to_string(), "fork".to_string()]);
 
         assert_eq!(
             parse_log_refs(
-                "HEAD -> main, nightly, origin/main, origin/nightly, fork/HEAD -> fork/main, tag: v1.0.0",
+                "tag: v1.0.0, origin/main, HEAD -> feat, nightly, origin/feat, origin/nightly, fork/HEAD -> fork/main",
                 &remote_names,
-                Some("main"),
-                Some("origin/main"),
+                Some("feat"),
+                Some(("origin/feat", GitLogRefKind::Remote)),
+                Some(("origin/main", GitLogRefKind::Remote)),
             ),
             vec![
                 GitLogRef {
-                    label: "main".to_string(),
+                    label: "feat".to_string(),
                     kind: GitLogRefKind::Local,
+                    role: GitLogRefRole::Head,
+                },
+                GitLogRef {
+                    label: "origin/feat".to_string(),
+                    kind: GitLogRefKind::Remote,
+                    role: GitLogRefRole::Upstream,
                 },
                 GitLogRef {
                     label: "origin/main".to_string(),
                     kind: GitLogRefKind::Remote,
+                    role: GitLogRefRole::Base,
                 },
                 GitLogRef {
                     label: "v1.0.0".to_string(),
                     kind: GitLogRefKind::Tag,
+                    role: GitLogRefRole::Tag,
+                },
+            ],
+        );
+
+        // detached HEAD 下过滤无关分支，避免其他本地分支被误标为 HEAD。
+        assert_eq!(
+            parse_log_refs(
+                "HEAD, nightly, origin/nightly, origin/main, tag: v1.0.0",
+                &remote_names,
+                None,
+                None,
+                Some(("origin/main", GitLogRefKind::Remote)),
+            ),
+            vec![
+                GitLogRef {
+                    label: "HEAD".to_string(),
+                    kind: GitLogRefKind::Local,
+                    role: GitLogRefRole::Head,
+                },
+                GitLogRef {
+                    label: "origin/main".to_string(),
+                    kind: GitLogRefKind::Remote,
+                    role: GitLogRefRole::Base,
+                },
+                GitLogRef {
+                    label: "v1.0.0".to_string(),
+                    kind: GitLogRefKind::Tag,
+                    role: GitLogRefRole::Tag,
                 },
             ],
         );

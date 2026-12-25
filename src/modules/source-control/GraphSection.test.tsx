@@ -455,10 +455,16 @@ it("同一提交切换分支后重新读取引用", async () => {
   vi.mocked(native.gitLog)
     .mockReset()
     .mockResolvedValueOnce([
-      { ...commit("a", []), refs: [{ kind: "local", label: "nightly" }] },
+      {
+        ...commit("a", []),
+        refs: [{ kind: "local", role: "head", label: "nightly" }],
+      },
     ])
     .mockResolvedValueOnce([
-      { ...commit("a", []), refs: [{ kind: "local", label: "master" }] },
+      {
+        ...commit("a", []),
+        refs: [{ kind: "local", role: "head", label: "master" }],
+      },
     ]);
   await act(async () =>
     renderSearch({ headBranch: "nightly", searchOpen: false }),
@@ -1053,4 +1059,108 @@ it("分组退出后释放展示树，重新展开复用提交和文件缓存", a
   ).toBe(48);
   expect(native.gitLog).toHaveBeenCalledTimes(calls);
   expect(native.gitCommitFiles).toHaveBeenCalledTimes(1);
+});
+
+it("HEAD 使用空心圆环，基准分支不折叠为纯图标，超出两个引用显示溢出计数并在浮窗底部展示完整列表", async () => {
+  vi.mocked(native.gitLog)
+    .mockReset()
+    .mockResolvedValueOnce([
+      {
+        ...commit("head-sha", ["base-sha"]),
+        refs: [
+          {
+            label: "upgrade/dsh-0.3.0-rc.5",
+            kind: "local",
+            role: "head",
+          },
+          {
+            label: "origin/upgrade/dsh-0.3.0-rc.5",
+            kind: "remote",
+            role: "upstream",
+          },
+          {
+            label: "origin/main",
+            kind: "remote",
+            role: "base",
+          },
+          {
+            label: "v0.3.0-rc.5",
+            kind: "tag",
+            role: "tag",
+          },
+        ],
+      },
+      {
+        ...commit("base-sha", []),
+        refs: [
+          {
+            label: "origin/main",
+            kind: "remote",
+            role: "base",
+          },
+        ],
+      },
+    ]);
+
+  await act(async () =>
+    renderSearch({ headSha: "head-sha", searchOpen: false }),
+  );
+
+  const headRow = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="head-sha Commit head-sha"]',
+  );
+  const baseRow = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="base-sha Commit base-sha"]',
+  );
+  expect(headRow?.querySelector('[data-head-node="true"]')).not.toBeNull();
+  expect(baseRow?.querySelector('[data-head-node="true"]')).toBeNull();
+  // 同提交下 upstream 折叠为 sr-only，超过 2 个引用显示 +2；基准行完整显示 origin/main。
+  expect(headRow?.querySelector(".sr-only")?.textContent).toBe(
+    "origin/upgrade/dsh-0.3.0-rc.5",
+  );
+  expect(headRow?.textContent).toContain("+2");
+  expect(baseRow?.textContent).toContain("origin/main");
+  expect(baseRow?.querySelector(".sr-only")).toBeNull();
+
+  // 悬停打开浮窗，底部一行完整展示全部 4 个引用。
+  await act(async () =>
+    headRow?.dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }),
+    ),
+  );
+  await wait(800);
+  const refsFooter = document.querySelector(
+    '[role="dialog"] [data-commit-refs]',
+  );
+  expect(refsFooter?.textContent).toContain("upgrade/dsh-0.3.0-rc.5");
+  expect(refsFooter?.textContent).toContain("origin/upgrade/dsh-0.3.0-rc.5");
+  expect(refsFooter?.textContent).toContain("origin/main");
+  expect(refsFooter?.textContent).toContain("v0.3.0-rc.5");
+  expect(refsFooter?.querySelector(".sr-only")).toBeNull();
+
+  // 刚从主分支切出、HEAD 与 base 位于同一提交时，base 保留文字而不折叠为纯图标。
+  vi.mocked(native.gitLog)
+    .mockReset()
+    .mockResolvedValueOnce([
+      {
+        ...commit("same-sha", []),
+        refs: [
+          { label: "feat/new", kind: "local", role: "head" },
+          { label: "origin/main", kind: "remote", role: "base" },
+        ],
+      },
+    ]);
+  await act(async () =>
+    renderSearch({
+      headSha: "same-sha",
+      refreshToken: 1,
+      searchOpen: false,
+    }),
+  );
+  const sharedRow = container.querySelector<HTMLButtonElement>(
+    'button[aria-label="same-sha Commit same-sha"]',
+  );
+  expect(sharedRow?.textContent).toContain("feat/new");
+  expect(sharedRow?.textContent).toContain("origin/main");
+  expect(sharedRow?.querySelector(".sr-only")).toBeNull();
 });

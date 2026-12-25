@@ -303,9 +303,12 @@ export type CommitFileDiffOpenInput = {
 
 export type GitLogRefKind = "local" | "remote" | "tag";
 
+export type GitLogRefRole = "head" | "upstream" | "base" | "tag";
+
 export type GitLogRef = {
   label: string;
   kind: GitLogRefKind;
+  role: GitLogRefRole;
 };
 
 export type GitCommitFileChange = {

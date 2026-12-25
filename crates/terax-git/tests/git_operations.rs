@@ -1325,17 +1325,139 @@ fn log_includes_current_upstream_and_excludes_unrelated_refs() {
     assert!(remote.refs.iter().any(|reference| {
         reference.label == "origin/main"
             && reference.kind == terax_git::types::GitLogRefKind::Remote
+            && reference.role == terax_git::types::GitLogRefRole::Upstream
     }));
     let local = entries
         .iter()
         .find(|entry| entry.sha == local_head)
         .expect("local HEAD present");
-    assert!(local.refs.iter().any(|reference| reference.label == "main"));
+    assert!(local.refs.iter().any(|reference| {
+        reference.label == "main"
+            && reference.kind == terax_git::types::GitLogRefKind::Local
+            && reference.role == terax_git::types::GitLogRefRole::Head
+    }));
     assert!(local
         .refs
         .iter()
         .all(|reference| { reference.label != "nightly" && reference.label != "origin/nightly" }));
     assert!(entries.iter().all(|entry| entry.sha != unrelated_head));
+}
+
+#[test]
+fn log_includes_diverged_base_branch_with_semantic_roles_and_supports_custom_origin_head() {
+    if skip_if_no_git() {
+        return;
+    }
+    let fx = GitRepoFixture::new();
+    fx.write_file("a.txt", "root\n");
+    fx.run_git(&["add", "a.txt"]);
+    fx.run_git(&["commit", "-q", "-m", "root"]);
+    let fork_sha = git_stdout(&fx, &["rev-parse", "HEAD"]);
+
+    fx.run_git(&["remote", "add", "origin", "https://example.com/repo.git"]);
+    // 模拟主分支在远端前进了一个分叉提交，同时存在非默认的 origin/HEAD 指向 trunk。
+    fx.run_git(&["checkout", "-q", "--detach", &fork_sha]);
+    fx.write_file("trunk.txt", "trunk\n");
+    fx.run_git(&["add", "trunk.txt"]);
+    fx.run_git(&["commit", "-q", "-m", "trunk advance"]);
+    let trunk_sha = git_stdout(&fx, &["rev-parse", "HEAD"]);
+    fx.run_git(&["update-ref", "refs/remotes/origin/trunk", &trunk_sha]);
+    fx.run_git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/trunk",
+    ]);
+
+    // 从分叉点切出特性分支并提交，另配自身 upstream 与无关分支。
+    fx.run_git(&["checkout", "-q", "-b", "upgrade/dsh-0.3", &fork_sha]);
+    fx.write_file("feat.txt", "feat\n");
+    fx.run_git(&["add", "feat.txt"]);
+    fx.run_git(&["commit", "-q", "-m", "feat work"]);
+    let feat_sha = git_stdout(&fx, &["rev-parse", "HEAD"]);
+    fx.run_git(&[
+        "update-ref",
+        "refs/remotes/origin/upgrade/dsh-0.3",
+        &feat_sha,
+    ]);
+    fx.run_git(&["config", "branch.upgrade/dsh-0.3.remote", "origin"]);
+    fx.run_git(&[
+        "config",
+        "branch.upgrade/dsh-0.3.merge",
+        "refs/heads/upgrade/dsh-0.3",
+    ]);
+    fx.run_git(&["update-ref", "refs/heads/unrelated", &fork_sha]);
+
+    let entries = operations::log(&fx.registry, &fx.repo_str(), 10, 0, &fx.workspace).unwrap();
+    let feat = entries
+        .iter()
+        .find(|entry| entry.sha == feat_sha)
+        .expect("feature commit present");
+    assert_eq!(
+        feat.refs,
+        vec![
+            terax_git::types::GitLogRef {
+                label: "upgrade/dsh-0.3".into(),
+                kind: terax_git::types::GitLogRefKind::Local,
+                role: terax_git::types::GitLogRefRole::Head,
+            },
+            terax_git::types::GitLogRef {
+                label: "origin/upgrade/dsh-0.3".into(),
+                kind: terax_git::types::GitLogRefKind::Remote,
+                role: terax_git::types::GitLogRefRole::Upstream,
+            },
+        ]
+    );
+    let base = entries
+        .iter()
+        .find(|entry| entry.sha == trunk_sha)
+        .expect("base branch commit present");
+    assert_eq!(
+        base.refs,
+        vec![terax_git::types::GitLogRef {
+            label: "origin/trunk".into(),
+            kind: terax_git::types::GitLogRefKind::Remote,
+            role: terax_git::types::GitLogRefRole::Base,
+        }]
+    );
+    let fork = entries
+        .iter()
+        .find(|entry| entry.sha == fork_sha)
+        .expect("merge-base commit present");
+    assert!(fork
+        .refs
+        .iter()
+        .all(|reference| reference.label != "unrelated"));
+}
+
+#[test]
+fn log_falls_back_to_local_main_as_base_without_remotes() {
+    if skip_if_no_git() {
+        return;
+    }
+    let fx = GitRepoFixture::new();
+    fx.write_file("a.txt", "main\n");
+    fx.run_git(&["add", "a.txt"]);
+    fx.run_git(&["commit", "-q", "-m", "main seed"]);
+    let main_sha = git_stdout(&fx, &["rev-parse", "HEAD"]);
+
+    fx.run_git(&["checkout", "-q", "-b", "feature/local"]);
+    fx.write_file("b.txt", "feat\n");
+    fx.run_git(&["add", "b.txt"]);
+    fx.run_git(&["commit", "-q", "-m", "feature commit"]);
+
+    let entries = operations::log(&fx.registry, &fx.repo_str(), 10, 0, &fx.workspace).unwrap();
+    let main_entry = entries
+        .iter()
+        .find(|entry| entry.sha == main_sha)
+        .expect("local main commit present");
+    assert_eq!(
+        main_entry.refs,
+        vec![terax_git::types::GitLogRef {
+            label: "main".into(),
+            kind: terax_git::types::GitLogRefKind::Local,
+            role: terax_git::types::GitLogRefRole::Base,
+        }]
+    );
 }
 
 #[test]

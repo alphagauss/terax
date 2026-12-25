@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import type { GitCommitFileChange, GitLogEntry } from "@/modules/ai/lib/native";
 import { explorerGitTextClass } from "@/modules/explorer/lib/gitStatusColor";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
+import { GitRefBadge } from "@/modules/git-history/GitRefBadge";
 import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
 import LinkSquare02Icon from "@hugeicons/core-free-icons/LinkSquare02Icon";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
@@ -224,6 +225,21 @@ export function CommitDetail({
           ))
         )}
       </div>
+
+      {commit.refs.length > 0 ? (
+        <div
+          data-commit-refs
+          className="app-scrollbar flex max-h-24 shrink-0 flex-wrap items-center gap-1 overflow-y-auto border-t border-border/45 px-3 py-2"
+        >
+          {commit.refs.map((gitRef) => (
+            <GitRefBadge
+              key={`${gitRef.role}:${gitRef.kind}:${gitRef.label}`}
+              gitRef={gitRef}
+              full
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

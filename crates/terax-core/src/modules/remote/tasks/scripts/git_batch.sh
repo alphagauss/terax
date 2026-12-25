@@ -39,15 +39,98 @@ action)
   ;;
 history)
   emit remote git remote
+  remotes=$(cat -- "$temp_dir/out")
   emit branch git symbolic-ref --quiet --short HEAD
+  branch=
+  if [ "$last_code" = 0 ]; then
+    IFS= read -r branch <"$temp_dir/out" || :
+  fi
   emit upstream git rev-parse --symbolic-full-name '@{upstream}'
   # 依赖值直接从同一批次的输出读取，不额外建立远端请求。
   upstream=
   if [ "$last_code" = 0 ]; then
     IFS= read -r upstream <"$temp_dir/out" || :
   fi
+  head_ref=
+  [ -z "$branch" ] || head_ref="refs/heads/$branch"
+  has_origin=0
+  remote_count=0
+  single_remote=
+  while IFS= read -r remote_name; do
+    [ -n "$remote_name" ] || continue
+    remote_count=$((remote_count + 1))
+    single_remote=$remote_name
+    [ "$remote_name" = origin ] && has_origin=1
+  done <<EOF
+$remotes
+EOF
+  base_remote=
+  case $upstream in
+    refs/remotes/*/*)
+      rest=${upstream#refs/remotes/}
+      base_remote=${rest%%/*}
+      ;;
+  esac
+  if [ -z "$base_remote" ]; then
+    if [ "$has_origin" = 1 ]; then
+      base_remote=origin
+    elif [ "$remote_count" = 1 ]; then
+      base_remote=$single_remote
+    fi
+  fi
+  set -- refs/heads/main refs/heads/master
+  if [ "$has_origin" = 1 ]; then
+    set -- refs/remotes/origin/HEAD refs/remotes/origin/main refs/remotes/origin/master "$@"
+  fi
+  if [ -n "$base_remote" ] && [ "$base_remote" != origin ]; then
+    set -- "refs/remotes/$base_remote/HEAD" "refs/remotes/$base_remote/main" "refs/remotes/$base_remote/master" "$@"
+  fi
+  base_primary_sym=
+  base_origin_sym=
+  base_existing="
+"
+  while IFS=' ' read -r ref sym; do
+    [ -n "$ref" ] || continue
+    if [ -n "$base_remote" ] && [ "$ref" = "refs/remotes/$base_remote/HEAD" ] && [ -n "$sym" ]; then
+      base_primary_sym=$sym
+    elif [ "$ref" = "refs/remotes/origin/HEAD" ] && [ -n "$sym" ]; then
+      base_origin_sym=$sym
+    else
+      base_existing="${base_existing}${ref}
+"
+    fi
+  done <<EOF
+$(git for-each-ref --format='%(refname) %(symref)' "$@" 2>/dev/null)
+EOF
+  base=
+  if [ -n "$base_primary_sym" ]; then
+    base=$base_primary_sym
+  elif [ -n "$base_origin_sym" ]; then
+    base=$base_origin_sym
+  else
+    for candidate do
+      case $candidate in */HEAD) continue ;; esac
+      case $base_existing in
+        *"
+$candidate
+"*)
+          base=$candidate
+          break
+          ;;
+      esac
+    done
+  fi
+  if [ -n "$base" ] && { [ "$base" = "$head_ref" ] || [ "$base" = "$upstream" ]; }; then
+    base=
+  fi
+  if [ -n "$base" ]; then
+    emit base printf '%s\n' "$base"
+  else
+    emit base true
+  fi
   set -- HEAD
   [ -z "$upstream" ] || set -- "$@" "$upstream"
+  [ -z "$base" ] || set -- "$@" "$base"
   emit log git log --no-color --topo-order --ignore-missing --max-count="$limit" --skip="$skip" --format="$history_format" "$@" --
   ;;
 statistics)

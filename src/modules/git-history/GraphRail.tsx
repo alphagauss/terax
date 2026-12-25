@@ -49,6 +49,7 @@ type Props = {
   rowHeight: number;
   maxLaneCount: number;
   active?: boolean;
+  isHead?: boolean;
 };
 
 function renderTopEdge(edge: GraphEdge, midY: number): ReactElement | null {
@@ -128,6 +129,7 @@ export const GraphRail = memo(function GraphRail({
   rowHeight,
   maxLaneCount,
   active,
+  isHead = false,
 }: Props) {
   const width = railWidth(maxLaneCount);
   const midY = Math.round(rowHeight / 2);
@@ -146,15 +148,27 @@ export const GraphRail = memo(function GraphRail({
     >
       {row.topEdges.map((e) => renderTopEdge(e, midY))}
       {row.bottomEdges.map((e) => renderBottomEdge(e, midY, rowHeight))}
-      {/* Commit node */}
-      <circle
-        cx={nodeX}
-        cy={midY}
-        r={active ? 4.6 : 3.6}
-        fill={row.nodeColor}
-        stroke="var(--background)"
-        strokeWidth={1.5}
-      />
+      {/* HEAD 使用空心圆环突出当前检出点，其余提交使用实心圆点。 */}
+      {isHead ? (
+        <circle
+          data-head-node="true"
+          cx={nodeX}
+          cy={midY}
+          r={active ? 5 : 4.4}
+          fill="var(--sidebar)"
+          stroke={row.nodeColor}
+          strokeWidth={2.2}
+        />
+      ) : (
+        <circle
+          cx={nodeX}
+          cy={midY}
+          r={active ? 4.6 : 3.6}
+          fill={row.nodeColor}
+          stroke="var(--background)"
+          strokeWidth={1.5}
+        />
+      )}
       {active ? (
         <circle
           cx={nodeX}
