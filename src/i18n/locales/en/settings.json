@@ -201,6 +201,10 @@
         "title": "Font family",
         "description": "Monospace font name (e.g. \"JetBrains Mono\", \"Cascadia Mono\"). Leave blank to auto-detect.",
         "placeholder": "Auto-detect"
+      },
+      "minimap": {
+        "title": "Minimap",
+        "description": "Show a miniature overview of the file beside the scrollbar."
       }
     },
     "editing": {

@@ -65,6 +65,7 @@ import {
 } from "./lib/externalFormat";
 import { openEditorFindPanel } from "./lib/find/editorFindPanel";
 import { gitChangeGutter, setQuickDiffBaseline } from "./lib/gitGutter";
+import { editorMinimap } from "./lib/minimap";
 import { detectIndentUnit } from "./lib/indent";
 import { type LanguageResult, resolveLanguage } from "./lib/languageResolver";
 import {
@@ -493,6 +494,7 @@ export const EditorCore = memo(
           close: () => onCloseRef.current?.(),
         })),
         ...buildSharedExtensions(),
+        editorMinimap(),
         externalChanges,
         gitChangeGutter,
         indentCompartment.of(DEFAULT_INDENT),

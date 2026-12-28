@@ -42,6 +42,7 @@ import {
 import { openEditorFindPanel } from "./lib/find/editorFindPanel";
 import { GIT_DIFF_CONFIG } from "./lib/gitDiffConfig";
 import { gitChangeOverview } from "./lib/gitGutter";
+import { editorMinimap } from "./lib/minimap";
 import {
   buildGitPatchPreview,
   prepareGitPatchPreview,
@@ -304,6 +305,7 @@ const DiffContent = forwardRef<FindHandle, { path: string; state: LoadState }>(
           ? []
           : [
               ...SHARED_EXT,
+              editorMinimap(),
               DEFAULT_INDENT,
               languageCompartment.of(loaded?.langExt ?? []),
               ...FOCUSABLE_READONLY_EXTENSIONS,
@@ -338,6 +340,7 @@ const DiffContent = forwardRef<FindHandle, { path: string; state: LoadState }>(
     const fallbackExtensions = useMemo(
       () => [
         ...SHARED_EXT,
+        editorMinimap(),
         DEFAULT_INDENT,
         ...FOCUSABLE_READONLY_EXTENSIONS,
         wrapCompartment.of([]),

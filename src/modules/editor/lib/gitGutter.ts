@@ -12,7 +12,9 @@ import {
 } from "@/modules/editor/lib/quickDiff";
 import { getChunks, getOriginalDoc } from "@codemirror/merge";
 import {
+  type EditorState,
   type Extension,
+  Facet,
   StateEffect,
   StateField,
   Text,
@@ -26,6 +28,33 @@ import {
 } from "@codemirror/view";
 
 export const setQuickDiffBaseline = StateEffect.define<string | null>();
+
+/** 标记纯新增或纯删除整文件的只读差异类型，供概览与缩略图复用。 */
+export const wholeFileDiffKind = Facet.define<
+  "added" | "deleted",
+  "added" | "deleted" | null
+>({
+  combine: (values) => (values.length > 0 ? values[values.length - 1] : null),
+});
+
+/** 读取当前编辑器状态的 Git 变更行区间，兼容实时 Quick Diff、内联 MergeView 与整文件增删。 */
+export function getGitChangeRanges(
+  state: EditorState,
+): readonly QuickDiffRange[] {
+  const snapshot = state.field(quickDiffField, false);
+  if (snapshot) return snapshot.ranges;
+
+  const wholeKind = state.facet(wholeFileDiffKind);
+  if (wholeKind) {
+    return [{ kind: wholeKind, fromLine: 1, toLine: state.doc.lines }];
+  }
+
+  const merge = getChunks(state);
+  if (merge?.side === "b") {
+    return rangesFromChunks(getOriginalDoc(state), state.doc, merge.chunks);
+  }
+  return [];
+}
 
 const quickDiffField = StateField.define<QuickDiffSnapshot | null>({
   create: () => null,
@@ -137,19 +166,11 @@ class ChangeOverview {
   }
 
   private render() {
-    const snapshot = this.view.state.field(quickDiffField, false);
-    const merge = snapshot ? null : getChunks(this.view.state);
-    const ranges = snapshot
-      ? snapshot.ranges
-      : // 内联 MergeView 使用修改侧 b；分栏概览由外层滚动容器单独绘制。
-        merge?.side === "b"
-        ? rangesFromChunks(
-            getOriginalDoc(this.view.state),
-            this.view.state.doc,
-            merge.chunks,
-          )
-        : [];
-    renderGitChangeOverview(this.view, this.rail, ranges);
+    renderGitChangeOverview(
+      this.view,
+      this.rail,
+      getGitChangeRanges(this.view.state),
+    );
   }
 }
 

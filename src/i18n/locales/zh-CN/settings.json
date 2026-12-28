@@ -201,6 +201,10 @@
         "title": "字体",
         "description": "等宽字体名称（例如 \"JetBrains Mono\"、\"Cascadia Mono\"）。留空则自动检测。",
         "placeholder": "自动检测"
+      },
+      "minimap": {
+        "title": "代码缩略图",
+        "description": "在滚动条左侧显示代码缩略图预览。"
       }
     },
     "editing": {

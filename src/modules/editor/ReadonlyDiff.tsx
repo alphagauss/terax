@@ -17,6 +17,7 @@ import {
   resolveLanguage,
   resolveLanguageSync,
 } from "@/modules/editor/lib/languageResolver";
+import { editorMinimap } from "@/modules/editor/lib/minimap";
 import { useEditorThemeExt } from "@/modules/editor/lib/useEditorThemeExt";
 import type { FindHandle } from "@/modules/find";
 import { unifiedMergeView } from "@codemirror/merge";
@@ -82,6 +83,7 @@ export const ReadonlyDiff = forwardRef<
   const extensions = useMemo(
     () => [
       ...SHARED_EXT,
+      ...(preview ? [] : [editorMinimap()]),
       DEFAULT_INDENT,
       languageCompartment.of(lang ?? []),
       ...(focusable ? FOCUSABLE_READONLY_EXTENSIONS : READONLY_EXTENSIONS),

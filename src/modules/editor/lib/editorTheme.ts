@@ -4,40 +4,56 @@
  */
 
 import type { EditorPalette, ThemeMode } from "@/modules/theme/types";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import {
+  HighlightStyle,
+  syntaxHighlighting,
+  type TagStyle,
+} from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { tags as t } from "@lezer/highlight";
+import {
+  type Highlighter,
+  type Tag,
+  tagHighlighter,
+  tags as t,
+} from "@lezer/highlight";
 import { createTheme } from "@uiw/codemirror-themes";
 
 function mixForeground(palette: EditorPalette, percent: number): string {
   return `color-mix(in srgb, ${palette.foreground} ${percent}%, ${palette.background})`;
 }
 
-const SHARED_HIGHLIGHT_STYLE = HighlightStyle.define([
+type TokenColorRule = {
+  tag: readonly Tag[];
+  tokenVar: string;
+  extra?: Omit<TagStyle, "tag" | "color">;
+};
+
+/** 语法标签到主题 CSS 变量的单一数据源，同时驱动正文高亮与缩略图着色。 */
+const TOKEN_COLOR_RULES: readonly TokenColorRule[] = [
   {
     tag: [t.comment, t.lineComment, t.blockComment, t.docComment],
-    color: "var(--cm-tok-comment)",
-    fontStyle: "var(--cm-tok-comment-style)",
+    tokenVar: "--cm-tok-comment",
+    extra: { fontStyle: "var(--cm-tok-comment-style)" },
   },
   {
     tag: [t.keyword, t.modifier, t.operatorKeyword, t.self],
-    color: "var(--cm-tok-keyword)",
-    fontWeight: "var(--cm-tok-keyword-weight)",
+    tokenVar: "--cm-tok-keyword",
+    extra: { fontWeight: "var(--cm-tok-keyword-weight)" },
   },
   {
     tag: [t.controlKeyword, t.moduleKeyword],
-    color: "var(--cm-tok-control-keyword)",
-    fontWeight: "var(--cm-tok-keyword-weight)",
+    tokenVar: "--cm-tok-control-keyword",
+    extra: { fontWeight: "var(--cm-tok-keyword-weight)" },
   },
   {
     tag: [t.string, t.special(t.string), t.regexp, t.character],
-    color: "var(--cm-tok-string)",
+    tokenVar: "--cm-tok-string",
   },
-  { tag: [t.number], color: "var(--cm-tok-number)" },
+  { tag: [t.number], tokenVar: "--cm-tok-number" },
   {
     tag: [t.bool, t.null, t.atom, t.constant(t.name)],
-    color: "var(--cm-tok-constant)",
+    tokenVar: "--cm-tok-constant",
   },
   {
     tag: [
@@ -46,7 +62,7 @@ const SHARED_HIGHLIGHT_STYLE = HighlightStyle.define([
       t.labelName,
       t.macroName,
     ],
-    color: "var(--cm-tok-function)",
+    tokenVar: "--cm-tok-function",
   },
   {
     tag: [
@@ -54,15 +70,15 @@ const SHARED_HIGHLIGHT_STYLE = HighlightStyle.define([
       t.variableName,
       t.local(t.variableName),
     ],
-    color: "var(--cm-tok-variable)",
+    tokenVar: "--cm-tok-variable",
   },
   {
     tag: [t.propertyName, t.special(t.propertyName)],
-    color: "var(--cm-tok-property)",
+    tokenVar: "--cm-tok-property",
   },
   {
     tag: [t.typeName, t.className, t.namespace, t.changed, t.annotation],
-    color: "var(--cm-tok-type)",
+    tokenVar: "--cm-tok-type",
   },
   {
     tag: [
@@ -74,33 +90,58 @@ const SHARED_HIGHLIGHT_STYLE = HighlightStyle.define([
       t.definitionOperator,
       t.derefOperator,
     ],
-    color: "var(--cm-tok-operator)",
+    tokenVar: "--cm-tok-operator",
   },
-  { tag: [t.tagName], color: "var(--cm-tok-tag)" },
-  { tag: [t.angleBracket], color: "var(--cm-tok-tag-bracket)" },
-  { tag: [t.attributeName], color: "var(--cm-tok-attribute)" },
-  { tag: [t.attributeValue], color: "var(--cm-tok-attribute-value)" },
-  { tag: [t.heading], color: "var(--cm-tok-heading)", fontWeight: "bold" },
+  { tag: [t.tagName], tokenVar: "--cm-tok-tag" },
+  { tag: [t.angleBracket], tokenVar: "--cm-tok-tag-bracket" },
+  { tag: [t.attributeName], tokenVar: "--cm-tok-attribute" },
+  { tag: [t.attributeValue], tokenVar: "--cm-tok-attribute-value" },
+  {
+    tag: [t.heading],
+    tokenVar: "--cm-tok-heading",
+    extra: { fontWeight: "bold" },
+  },
   {
     tag: [t.link, t.url],
-    color: "var(--cm-tok-link)",
-    textDecoration: "underline",
+    tokenVar: "--cm-tok-link",
+    extra: { textDecoration: "underline" },
   },
-  { tag: [t.emphasis], fontStyle: "italic" },
-  { tag: [t.strong], fontWeight: "bold" },
   {
     tag: [t.strikethrough],
-    textDecoration: "line-through",
-    color: "var(--cm-tok-strikethrough)",
+    tokenVar: "--cm-tok-strikethrough",
+    extra: { textDecoration: "line-through" },
   },
-  { tag: [t.monospace], color: "var(--cm-tok-string)" },
-  { tag: [t.quote], color: "var(--cm-tok-quote)" },
-  { tag: [t.contentSeparator], color: "var(--cm-tok-separator)" },
-  { tag: [t.invalid], color: "var(--cm-tok-invalid)" },
-  { tag: [t.meta], color: "var(--cm-tok-comment)" },
+  { tag: [t.monospace], tokenVar: "--cm-tok-string" },
+  { tag: [t.quote], tokenVar: "--cm-tok-quote" },
+  { tag: [t.contentSeparator], tokenVar: "--cm-tok-separator" },
+  { tag: [t.invalid], tokenVar: "--cm-tok-invalid" },
+  { tag: [t.meta], tokenVar: "--cm-tok-comment" },
   // Markdown 语法标记（#、**、-、`、> 等）使用前景色混色，避免套用注释色导致发绿或深色对比度过低。
-  { tag: [t.processingInstruction], color: "var(--cm-tok-processing)" },
+  { tag: [t.processingInstruction], tokenVar: "--cm-tok-processing" },
+];
+
+const SHARED_HIGHLIGHT_STYLE = HighlightStyle.define([
+  ...TOKEN_COLOR_RULES.map((rule) => ({
+    tag: rule.tag,
+    color: `var(${rule.tokenVar})`,
+    ...rule.extra,
+  })),
+  { tag: [t.emphasis], fontStyle: "italic" },
+  { tag: [t.strong], fontWeight: "bold" },
 ]);
+
+/** 供缩略图直接复用的主题语法 CSS 变量列表。 */
+export const MINIMAP_TOKEN_VARS: readonly string[] = Array.from(
+  new Set(TOKEN_COLOR_RULES.map((rule) => rule.tokenVar)),
+);
+
+/** 供缩略图按 Lezer 语法树解析变量名的高亮器。 */
+export const MINIMAP_HIGHLIGHTER: Highlighter = tagHighlighter(
+  TOKEN_COLOR_RULES.map((rule) => ({
+    tag: rule.tag,
+    class: rule.tokenVar,
+  })),
+);
 
 const SHARED_SYNTAX_HIGHLIGHTING = syntaxHighlighting(SHARED_HIGHLIGHT_STYLE);
 
@@ -112,6 +153,8 @@ export function createEditorThemeExtension(
   const tokenVars = EditorView.theme(
     {
       "&": {
+        "--cm-selection-background": palette.selection,
+        "--cm-active-line-background": palette.lineHighlight,
         "--cm-tok-comment": palette.comment,
         "--cm-tok-comment-style":
           palette.commentItalic === false ? "normal" : "italic",

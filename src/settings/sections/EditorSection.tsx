@@ -39,6 +39,7 @@ import {
   setEditorFormatter,
   setEditorFormatterByLang,
   setEditorLineHeight,
+  setEditorMinimap,
   setEditorWordWrap,
   setDiffViewMode,
   setVimMode,
@@ -60,6 +61,7 @@ export function EditorSection() {
   const editorFontSize = usePreferencesStore((s) => s.editorFontSize);
   const editorFontFamily = usePreferencesStore((s) => s.editorFontFamily);
   const editorLineHeight = usePreferencesStore((s) => s.editorLineHeight);
+  const editorMinimap = usePreferencesStore((s) => s.editorMinimap);
   const vimMode = usePreferencesStore((s) => s.vimMode);
   const editorWordWrap = usePreferencesStore((s) => s.editorWordWrap);
   const diffViewMode = usePreferencesStore((s) => s.diffViewMode);
@@ -126,6 +128,15 @@ export function EditorSection() {
           value={editorFontFamily}
           onCommit={(v) => void setEditorFontFamily(v)}
         />
+        <SettingRow
+          title={t("editor.appearance.minimap.title")}
+          description={t("editor.appearance.minimap.description")}
+        >
+          <Switch
+            checked={editorMinimap}
+            onCheckedChange={(v) => void setEditorMinimap(v)}
+          />
+        </SettingRow>
       </SettingGroup>
 
       <SettingGroup title={t("editor.editing.label")}>

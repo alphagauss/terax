@@ -5,28 +5,31 @@
 
 import type { Extension } from "@codemirror/state";
 import { ViewPlugin } from "@codemirror/view";
-import { renderGitChangeOverview } from "./gitGutter";
+import { renderGitChangeOverview, wholeFileDiffKind } from "./gitGutter";
 
 function wholeFileDiffOverview(kind: "added" | "deleted"): Extension {
-  return ViewPlugin.define((view) => {
-    const rail = document.createElement("div");
-    rail.className = "cm-changeOverview";
-    rail.setAttribute("aria-hidden", "true");
-    view.dom.append(rail);
-    const render = () =>
-      renderGitChangeOverview(view, rail, [
-        { kind, fromLine: 1, toLine: view.state.doc.lines },
-      ]);
-    render();
-    return {
-      update(update) {
-        if (update.docChanged || update.geometryChanged) render();
-      },
-      destroy() {
-        rail.remove();
-      },
-    };
-  });
+  return [
+    wholeFileDiffKind.of(kind),
+    ViewPlugin.define((view) => {
+      const rail = document.createElement("div");
+      rail.className = "cm-changeOverview";
+      rail.setAttribute("aria-hidden", "true");
+      view.dom.append(rail);
+      const render = () =>
+        renderGitChangeOverview(view, rail, [
+          { kind, fromLine: 1, toLine: view.state.doc.lines },
+        ]);
+      render();
+      return {
+        update(update) {
+          if (update.docChanged || update.geometryChanged) render();
+        },
+        destroy() {
+          rail.remove();
+        },
+      };
+    }),
+  ];
 }
 
 export const addedFileDiff: Extension = wholeFileDiffOverview("added");

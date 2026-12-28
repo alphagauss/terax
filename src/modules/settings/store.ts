@@ -217,6 +217,7 @@ export type Preferences = {
   recentModels: ModelRef[];
   vimMode: boolean;
   editorWordWrap: boolean;
+  editorMinimap: boolean;
   diffViewMode: DiffViewMode;
   showHidden: boolean;
   explorerGitDecorations: boolean;
@@ -307,6 +308,7 @@ const KEY_FAVORITE_MODELS = "favoriteModels";
 const KEY_RECENT_MODELS = "recentModels";
 const KEY_VIM_MODE = "vimMode";
 const KEY_EDITOR_WORD_WRAP = "editorWordWrap";
+const KEY_EDITOR_MINIMAP = "editorMinimap";
 const KEY_DIFF_VIEW_MODE = "diffViewMode";
 const KEY_SHOW_HIDDEN = "showHidden";
 const KEY_EXPLORER_GIT_DECORATIONS = "explorerGitDecorations";
@@ -397,6 +399,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   recentModels: [],
   vimMode: false,
   editorWordWrap: false,
+  editorMinimap: true,
   diffViewMode: "split",
   showHidden: false,
   explorerGitDecorations: true,
@@ -712,6 +715,8 @@ export async function loadPreferences(): Promise<Preferences> {
     vimMode: get<boolean>(KEY_VIM_MODE) ?? DEFAULT_PREFERENCES.vimMode,
     editorWordWrap:
       get<boolean>(KEY_EDITOR_WORD_WRAP) ?? DEFAULT_PREFERENCES.editorWordWrap,
+    editorMinimap:
+      get<boolean>(KEY_EDITOR_MINIMAP) ?? DEFAULT_PREFERENCES.editorMinimap,
     diffViewMode: (() => {
       const stored = get<string>(KEY_DIFF_VIEW_MODE);
       return stored === "inline" || stored === "split"
@@ -989,6 +994,10 @@ export async function setEditorWordWrap(value: boolean): Promise<void> {
   await writePref(KEY_EDITOR_WORD_WRAP, value);
 }
 
+export async function setEditorMinimap(value: boolean): Promise<void> {
+  await writePref(KEY_EDITOR_MINIMAP, value);
+}
+
 export async function setDiffViewMode(value: DiffViewMode): Promise<void> {
   await writePref(KEY_DIFF_VIEW_MODE, value);
 }
@@ -1182,6 +1191,7 @@ export async function onPreferencesChange(
     [KEY_RECENT_MODELS]: "recentModels",
     [KEY_VIM_MODE]: "vimMode",
     [KEY_EDITOR_WORD_WRAP]: "editorWordWrap",
+    [KEY_EDITOR_MINIMAP]: "editorMinimap",
     [KEY_DIFF_VIEW_MODE]: "diffViewMode",
     [KEY_SHOW_HIDDEN]: "showHidden",
     [KEY_EXPLORER_GIT_DECORATIONS]: "explorerGitDecorations",
