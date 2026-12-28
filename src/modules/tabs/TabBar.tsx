@@ -3,6 +3,8 @@
  * 负责标签切换、拖拽和新建入口展示，菜单内容必须在不同语言和快捷键长度下保持可读。
  */
 
+import { Button } from "@/components/controls/button";
+import { inlineCloseIconButtonClassName } from "@/components/controls/close-button";
 import { Hint } from "@/components/controls/tooltip";
 import {
   ContextMenu,
@@ -20,7 +22,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/menu/dropdown-menu";
-import { Button } from "@/components/controls/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { prefersReducedMotion } from "@/lib/motion";
 import { IS_WINDOWS } from "@/lib/platform";
@@ -486,10 +487,10 @@ export function TabBar({
                     draggingId === t.id && "opacity-50",
                     compact
                       ? canClose
-                        ? "ps-1.5! pe-6!"
+                        ? "ps-1.5! pe-7!"
                         : "px-1.5!"
                       : canClose
-                        ? "ps-2! pe-6!"
+                        ? "ps-2! pe-7!"
                         : "px-2!",
                   )}
                 >
@@ -556,11 +557,17 @@ export function TabBar({
                         event.stopPropagation();
                         onClose(t.id);
                       }}
-                      className="absolute right-1 top-1/2 z-[2] -translate-y-1/2 rounded p-0.5 opacity-0 transition-opacity hover:bg-accent hover:opacity-100 group-hover:opacity-60 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      className={cn(
+                        inlineCloseIconButtonClassName,
+                        "absolute right-1 top-1/2 z-[2] -translate-y-1/2",
+                        isActive
+                          ? "opacity-100"
+                          : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                      )}
                     >
                       <HugeiconsIcon
                         icon={Cancel01Icon}
-                        size={11}
+                        size={14}
                         strokeWidth={2}
                       />
                     </button>

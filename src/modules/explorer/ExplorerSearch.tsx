@@ -35,6 +35,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
+import { inlineCloseIconButtonClassName } from "@/components/controls/close-button";
 import { cn } from "@/lib/utils";
 
 type SearchHit = {
@@ -256,10 +257,13 @@ export const ExplorerSearch = forwardRef<ExplorerSearchHandle, Props>(
               <button
                 type="button"
                 onClick={() => setQuery("")}
-                className="absolute top-1/2 right-3.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                className={cn(
+                  inlineCloseIconButtonClassName,
+                  "absolute top-1/2 right-3 -translate-y-1/2",
+                )}
                 aria-label={t("clearSearch")}
               >
-                <HugeiconsIcon icon={Cancel01Icon} size={11} strokeWidth={2} />
+                <HugeiconsIcon icon={Cancel01Icon} size={13} strokeWidth={2} />
               </button>
             ) : null}
           </div>

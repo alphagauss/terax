@@ -27,9 +27,25 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(path.join(here, "TabBar.tsx"), "utf8");
 
 describe("TabBar close control", () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
   it("reserves trailing space whenever the tab can close", () => {
-    expect(source).toMatch(/canClose\s+\? "ps-1\.5! pe-6!"/);
-    expect(source).toMatch(/canClose\s+\? "ps-2! pe-6!"/);
+    expect(source).toMatch(/canClose\s+\? "ps-1\.5! pe-7!"/);
+    expect(source).toMatch(/canClose\s+\? "ps-2! pe-7!"/);
   });
 
   it("keeps close pointer events out of tab selection and drag handling", () => {
@@ -39,6 +55,42 @@ describe("TabBar close control", () => {
     );
     expect(source).toContain("onClose(t.id);");
   });
+
+  it.each([true, false])(
+    "keeps the active tab close button visible while hiding inactive ones by default (activeGroup=%s)",
+    async (activeGroup) => {
+      const tabs: Tab[] = [
+        { kind: "terminal", id: 1, spaceId: "default", title: "Active" },
+        { kind: "terminal", id: 2, spaceId: "default", title: "Inactive" },
+      ];
+      await renderTabBar(root, { tabs, activeId: 1, activeGroup });
+
+      const activeClose = container.querySelector<HTMLButtonElement>(
+        '[data-tab-id="1"] button[aria-label="closeTab"]',
+      );
+      const inactiveClose = container.querySelector<HTMLButtonElement>(
+        '[data-tab-id="2"] button[aria-label="closeTab"]',
+      );
+      expect(activeClose).not.toBeNull();
+      expect(inactiveClose).not.toBeNull();
+
+      // 激活页无论分屏组是否聚焦都常驻可见，并通过次要色与悬停态区分层次。
+      expect(activeClose?.className).toContain("opacity-100");
+      expect(activeClose?.className).not.toContain("opacity-0");
+      expect(activeClose?.className).toContain("text-muted-foreground");
+      expect(activeClose?.className).toContain("hover:bg-interactive-active");
+      expect(activeClose?.className).toContain("hover:text-foreground");
+      expect(activeClose?.className).not.toContain("opacity-60");
+      expect(activeClose?.className).not.toContain("hover:bg-accent");
+
+      // 非激活页默认隐藏，悬停标签或键盘聚焦时显示。
+      expect(inactiveClose?.className).toContain("opacity-0");
+      expect(inactiveClose?.className).toContain("group-hover:opacity-100");
+      expect(inactiveClose?.className).toContain("focus-visible:opacity-100");
+      expect(inactiveClose?.className).toContain("hover:bg-interactive-active");
+      expect(inactiveClose?.className).toContain("hover:text-foreground");
+    },
+  );
 });
 
 const noop = () => {};
@@ -48,6 +100,7 @@ function renderTabBar(
   props: {
     tabs: Tab[];
     activeId?: number;
+    activeGroup?: boolean;
     onSelect?: (id: number) => void;
     onOpenDiffFile?: (
       path: string,
@@ -63,7 +116,7 @@ function renderTabBar(
         groupId: 1,
         tabs: props.tabs,
         activeId: props.activeId ?? 1,
-        activeGroup: true,
+        activeGroup: props.activeGroup ?? true,
         canClose: true,
         onSelect: props.onSelect ?? noop,
         onNew: noop,

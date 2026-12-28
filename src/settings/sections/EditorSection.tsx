@@ -3,9 +3,11 @@
  * 仅负责将偏好状态绑定到界面，所有用户可见的固定文案均由翻译资源提供。
  */
 
-import { Hint } from "@/components/controls/tooltip";
-import { Input } from "@/components/controls/input";
 import { Button } from "@/components/controls/button";
+import { inlineCloseIconButtonClassName } from "@/components/controls/close-button";
+import { Input } from "@/components/controls/input";
+import { Hint } from "@/components/controls/tooltip";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -343,14 +345,14 @@ function FormatterOverrides() {
             <button
               aria-label={t("editor.saving.languageOverrides.remove")}
               type="button"
-              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+              className={cn(inlineCloseIconButtonClassName, "size-6")}
               onClick={() => {
                 const next = { ...byLang };
                 delete next[lang];
                 update(next);
               }}
             >
-              <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2} />
+              <HugeiconsIcon icon={Cancel01Icon} size={14} strokeWidth={2} />
             </button>
           </Hint>
         </div>

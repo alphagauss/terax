@@ -4,6 +4,7 @@
  */
 
 import { Button } from "@/components/controls/button";
+import { inlineCloseIconButtonClassName } from "@/components/controls/close-button";
 import { DEFAULT_SPACE_ID } from "@/modules/workbench/types";
 import { Hint } from "@/components/controls/tooltip";
 import { Kbd } from "@/components/ui/kbd";
@@ -772,9 +773,12 @@ function TabRow({
             onClose();
           }}
           aria-label={t("closeTab")}
-          className="flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover/tab:opacity-70 hover:opacity-100"
+          className={cn(
+            inlineCloseIconButtonClassName,
+            "size-4 opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100",
+          )}
         >
-          <HugeiconsIcon icon={Cancel01Icon} size={11} strokeWidth={2} />
+          <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2} />
         </button>
       </div>
     </div>
