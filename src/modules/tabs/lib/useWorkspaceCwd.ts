@@ -11,7 +11,6 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 type Result = {
   explorerRoot: string | null;
   inheritedCwdForNewTab: () => string | undefined;
-  cwdForNewTabInSpace: (spaceId: string) => string | undefined;
 };
 
 export function resolveExplorerRoot(
@@ -93,20 +92,17 @@ export function useWorkspaceCwd(
     }
   }, [contexts, spaces]);
 
-  const cwdForNewTabInSpace = useCallback(
-    (id: string) => contexts.get(id)?.newTabCwd,
-    [contexts],
-  );
   const inheritedCwdForNewTab = useCallback(
     () =>
-      activeSpaceId ? cwdForNewTabInSpace(activeSpaceId) : (home ?? undefined),
-    [activeSpaceId, cwdForNewTabInSpace, home],
+      activeSpaceId
+        ? contexts.get(activeSpaceId)?.newTabCwd
+        : (home ?? undefined),
+    [activeSpaceId, contexts, home],
   );
   return {
     explorerRoot: activeSpaceId
       ? (contexts.get(activeSpaceId)?.root ?? null)
       : null,
     inheritedCwdForNewTab,
-    cwdForNewTabInSpace,
   };
 }

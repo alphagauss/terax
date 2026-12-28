@@ -288,7 +288,6 @@ export function useWorkbench(onRevealSpace?: (spaceId: string) => void) {
       options: Pick<TerminalTab, "title" | "blocks" | "private">,
       spaceId = activeSpaceIdRef.current,
       groupId?: number,
-      activate = true,
     ) => {
       if (!stateRef.current.spaces[spaceId]) {
         createSpace(spaceId, false);
@@ -302,9 +301,8 @@ export function useWorkbench(onRevealSpace?: (spaceId: string) => void) {
         cwd,
         ...(options.blocks && { blocks: true }),
         ...(options.private && { private: true }),
-        ...(!activate && { cold: true }),
       };
-      addPage(tab, groupId, activate);
+      addPage(tab, groupId);
       return tabId;
     },
     [addPage, allocId, createSpace],
@@ -363,12 +361,6 @@ export function useWorkbench(onRevealSpace?: (spaceId: string) => void) {
       window as unknown as { __teraxNewBlockTab?: (cwd?: string) => number }
     ).__teraxNewBlockTab = newBlockTab;
   }, [newBlockTab]);
-
-  const newTabInSpace = useCallback(
-    (spaceId: string, cwd?: string) =>
-      newTerminalTab(cwd, { title: "shell" }, spaceId, undefined, false),
-    [newTerminalTab],
-  );
 
   const pinTab = useCallback(
     (id: number) =>
@@ -939,7 +931,6 @@ export function useWorkbench(onRevealSpace?: (spaceId: string) => void) {
     splitTab,
     focusGroup,
     resizeSplit,
-    newTabInSpace,
     newTab,
     newBlockTab,
     newRunTab,

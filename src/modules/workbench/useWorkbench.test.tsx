@@ -31,10 +31,10 @@ it("closes tabs across split groups and Spaces while keeping the active Space", 
   act(() => {
     const current = workbench;
     if (!current) return;
+    current.newTab();
     current.createSpace("project");
-    const first = current.newTabInSpace("project");
+    const first = current.newTab();
     current.splitTab(first, "right");
-    current.newTabInSpace("default");
   });
 
   expect(workbench?.tabs).toHaveLength(3);

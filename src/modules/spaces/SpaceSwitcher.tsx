@@ -23,7 +23,6 @@ import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import FolderOpenIcon from "@hugeicons/core-free-icons/FolderOpenIcon";
 import ListChevronsDownUpIcon from "@hugeicons/core-free-icons/ListChevronsDownUpIcon";
 import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
-import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type RefObject, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -44,7 +43,6 @@ type Props = {
   onCloseAllTabs: () => void;
   onOpenFolder: () => void;
   onDeleteSpace: (id: string) => void;
-  onNewTabInSpace: (spaceId: string) => void;
   onJumpTab: (id: number) => void;
   onCloseTab: (id: number) => void;
   onMoveTabToSpace: (tabId: number, spaceId: string) => void;
@@ -100,7 +98,6 @@ export function SpaceSwitcher({
   onCloseAllTabs,
   onOpenFolder,
   onDeleteSpace,
-  onNewTabInSpace,
   onJumpTab,
   onCloseTab,
   onMoveTabToSpace,
@@ -432,7 +429,6 @@ export function SpaceSwitcher({
                           }}
                           onCancelRename={() => setEditingId(null)}
                           onDelete={() => onDeleteSpace(sp.id)}
-                          onNewTab={() => onNewTabInSpace(sp.id)}
                           onJumpTab={onJumpTab}
                           onCloseTab={onCloseTab}
                         />
@@ -509,7 +505,6 @@ type SpaceRowProps = {
   onCommitRename: (name: string) => void;
   onCancelRename: () => void;
   onDelete: () => void;
-  onNewTab: () => void;
   onJumpTab: (id: number) => void;
   onCloseTab: (id: number) => void;
 };
@@ -534,7 +529,6 @@ function SpaceRow({
   onCommitRename,
   onCancelRename,
   onDelete,
-  onNewTab,
   onJumpTab,
   onCloseTab,
 }: SpaceRowProps) {
@@ -631,20 +625,15 @@ function SpaceRow({
         )}
         {!editing && (
           <div data-no-drag className="flex shrink-0 items-center gap-0.5">
-            <div className="invisible flex items-center gap-0.5 group-hover:visible group-focus-within:visible">
-              {space.id !== DEFAULT_SPACE_ID && (
+            {space.id !== DEFAULT_SPACE_ID && (
+              <div className="invisible flex items-center gap-0.5 group-hover:visible group-focus-within:visible">
                 <RowAction
                   icon={PencilEdit02Icon}
                   label={t("renameSpace")}
                   onClick={onStartRename}
                 />
-              )}
-              <RowAction
-                icon={PlusSignIcon}
-                label={t("newTab")}
-                onClick={onNewTab}
-              />
-            </div>
+              </div>
+            )}
             <div className="relative flex h-6 min-w-6 items-center justify-center">
               <span
                 className={cn(

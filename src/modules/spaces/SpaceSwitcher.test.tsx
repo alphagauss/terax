@@ -42,7 +42,6 @@ it("keeps all Spaces collapsed across reopening until manually expanded", async 
           onCloseAllTabs={onCloseAllTabs}
           onOpenFolder={vi.fn()}
           onDeleteSpace={vi.fn()}
-          onNewTabInSpace={vi.fn()}
           onJumpTab={vi.fn()}
           onCloseTab={vi.fn()}
           onMoveTabToSpace={vi.fn()}
@@ -66,6 +65,7 @@ it("keeps all Spaces collapsed across reopening until manually expanded", async 
     );
     expect(collapseAll?.nextElementSibling).toBe(bulkButton);
     expect(document.querySelector("button[aria-pressed]")).toBeNull();
+    expect(document.querySelector('button[aria-label="New tab"]')).toBeNull();
     const footerButtons = document.querySelectorAll<HTMLButtonElement>(
       '[data-space-position="footer"] button',
     );

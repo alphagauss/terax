@@ -187,7 +187,6 @@ export default function App() {
     moveTabToGroup,
     reorderTab,
     reorderTabByGap,
-    newTabInSpace,
     createSpace,
     removeSpace,
     closeExitedTerminal,
@@ -506,8 +505,11 @@ export default function App() {
 
   useThemeFileEditing({ tabsRef, openFileTab });
 
-  const { explorerRoot, inheritedCwdForNewTab, cwdForNewTabInSpace } =
-    useWorkspaceCwd(workbenchState, activeSpaceId, home);
+  const { explorerRoot, inheritedCwdForNewTab } = useWorkspaceCwd(
+    workbenchState,
+    activeSpaceId,
+    home,
+  );
   const directories = useSpaceDirectories(createSpace, ensureWorkspaceReady);
   const updatePythonRunTitle = useCallback(
     (tabId: number, title: string) => updateTab(tabId, { title }),
@@ -1448,17 +1450,6 @@ export default function App() {
     [reorderTab],
   );
 
-  const handleNewTabInSpace = useCallback(
-    async (spaceId: string) => {
-      const readyHome = await ensureWorkspaceReady();
-      if (!readyHome) return;
-      if (!useSpaces.getState().spaces.some((space) => space.id === spaceId))
-        return;
-      newTabInSpace(spaceId, cwdForNewTabInSpace(spaceId) ?? readyHome);
-    },
-    [ensureWorkspaceReady, newTabInSpace, cwdForNewTabInSpace],
-  );
-
   const jumpToTab = useCallback(
     (tabId: number) => {
       const t = tabsRef.current.find((x) => x.id === tabId);
@@ -1484,7 +1475,6 @@ export default function App() {
         void directories.chooseDirectory();
       }}
       onDeleteSpace={handleDeleteSpace}
-      onNewTabInSpace={handleNewTabInSpace}
       onJumpTab={jumpToTab}
       onCloseTab={handleClose}
       onMoveTabToSpace={handleMoveTab}
