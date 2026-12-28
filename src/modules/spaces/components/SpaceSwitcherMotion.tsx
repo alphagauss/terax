@@ -288,7 +288,7 @@ export class SpaceSwitcherMotion extends Component<
     return (
       <div
         ref={this.root}
-        className="relative flex flex-col gap-4 p-1.5"
+        className="relative flex flex-col p-1.5"
         onWheelCapture={this.finish}
         onKeyDownCapture={(event) => {
           if (

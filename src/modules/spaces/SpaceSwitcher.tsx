@@ -342,7 +342,7 @@ export function SpaceSwitcher({
         >
           {(present) => (
             <>
-              <div className="relative flex items-center justify-between px-1.5 pb-1.5 pt-0.5">
+              <div className="relative flex items-center justify-between border-b border-border/60 px-1.5 pb-1.5 pt-0.5">
                 <span
                   ref={headingRef}
                   tabIndex={-1}
@@ -406,7 +406,7 @@ export function SpaceSwitcher({
                     data-space-scroller
                     className="max-h-[60vh] overflow-y-auto px-0.5"
                   >
-                    <div>
+                    <div className="py-1.5">
                       {spaces.map((sp) => (
                         <SpaceRow
                           key={sp.id}
@@ -450,12 +450,12 @@ export function SpaceSwitcher({
               </div>
               <div
                 data-space-position="footer"
-                className="relative mt-1.5 grid grid-cols-2 gap-1 border-t border-border/60 pt-1.5"
+                className="relative flex items-center gap-1 border-t border-border/60 pt-1.5"
               >
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-auto min-h-7 min-w-0 justify-start py-1.5"
+                  className="min-w-0 flex-1 justify-start"
                   onClick={onNewSpaceFromDirectory}
                 >
                   <HugeiconsIcon
@@ -463,14 +463,12 @@ export function SpaceSwitcher({
                     size={14}
                     strokeWidth={1.75}
                   />
-                  <span className="min-w-0 whitespace-normal text-left">
-                    {t("newFromDirectory")}
-                  </span>
+                  <span className="truncate">{t("fromFolder")}</span>
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-auto min-h-7 min-w-0 justify-start py-1.5"
+                  className="shrink-0"
                   onClick={onNewSpace}
                 >
                   <HugeiconsIcon
@@ -478,9 +476,7 @@ export function SpaceSwitcher({
                     size={14}
                     strokeWidth={1.75}
                   />
-                  <span className="min-w-0 whitespace-normal text-left">
-                    {t("newSpace")}
-                  </span>
+                  <span>{t("newSpace")}</span>
                 </Button>
               </div>
             </>
