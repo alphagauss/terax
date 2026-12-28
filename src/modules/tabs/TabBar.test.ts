@@ -403,5 +403,27 @@ describe("TabBar overflow layout and reveal", () => {
       );
     });
     expect(scroll?.scrollLeft).toBe(105);
+
+    // 激活背景滑块必须被裁剪在标签列表边界内，防止关闭标签收缩时过渡滑块撑大 scrollWidth 残留右侧渐隐。
+    const pillTrack = scroll?.querySelector<HTMLElement>(
+      "[data-tab-pill-track]",
+    );
+    expect(pillTrack).not.toBeNull();
+    expect(pillTrack?.className).toContain("inset-0");
+    expect(pillTrack?.className).toContain("overflow-hidden");
+    expect(pillTrack?.firstElementChild?.tagName).toBe("SPAN");
+
+    // 连续关闭到只剩单个未溢出标签时，边缘渐隐遮罩必须清空。
+    Object.defineProperty(scroll, "clientWidth", {
+      value: 100,
+      configurable: true,
+    });
+    Object.defineProperty(scroll, "scrollWidth", {
+      value: 100,
+      configurable: true,
+    });
+    if (scroll) scroll.scrollLeft = 0;
+    await renderTabBar(root, { tabs: [tabs[0]], activeId: 1 });
+    expect(scroll?.style.maskImage).toBeFalsy();
   });
 });

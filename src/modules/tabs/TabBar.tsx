@@ -218,16 +218,27 @@ export function TabBar({
     const el = listRef.current?.querySelector<HTMLElement>(
       '[data-tab-active="true"]',
     );
-    setPill(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
+    setPill((prev) => {
+      if (!el) return null;
+      const left = el.offsetLeft;
+      const width = el.offsetWidth;
+      if (prev && prev.left === left && prev.width === width) return prev;
+      return { left, width };
+    });
   }, []);
 
   const syncScrollMask = useCallback(() => {
     setScrollMask(tabScrollMaskImage(scrollRef.current));
   }, []);
 
-  const revealTab = useCallback((tabId: number) => {
-    scrollTabIntoView(scrollRef.current, tabId);
-  }, []);
+  const revealTab = useCallback(
+    (tabId: number) => {
+      if (scrollTabIntoView(scrollRef.current, tabId)) {
+        syncScrollMask();
+      }
+    },
+    [syncScrollMask],
+  );
 
   useLayoutEffect(() => {
     void activeId;
@@ -319,26 +330,32 @@ export function TabBar({
             ref={listRef}
             className="relative h-7 w-max gap-0.5 bg-transparent p-0 pr-0.5"
           >
-            <span
+            {/* 裁剪滑块轨道边界，避免关闭标签收缩时旧位置或过渡中的滑块撑大外层 scrollWidth 导致渐隐残留。 */}
+            <div
               aria-hidden
-              className={cn(
-                "pointer-events-none absolute left-0 top-1/2 h-7 rounded-md bg-interactive-active shadow-sm ring-1 ring-inset",
-                activeGroup ? "ring-primary/60" : "ring-foreground/[0.05]",
-              )}
-              style={
-                pill
-                  ? {
-                      width: pill.width,
-                      transform: `translate(${pill.left}px, -50%)`,
-                      transitionProperty: pillReady
-                        ? "transform, width"
-                        : "none",
-                      transitionDuration: "var(--dur-control)",
-                      transitionTimingFunction: "var(--ease-emphasized)",
-                    }
-                  : { opacity: 0 }
-              }
-            />
+              data-tab-pill-track
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+            >
+              <span
+                className={cn(
+                  "absolute left-0 top-1/2 h-7 rounded-md bg-interactive-active shadow-sm ring-1 ring-inset",
+                  activeGroup ? "ring-primary/60" : "ring-foreground/[0.05]",
+                )}
+                style={
+                  pill
+                    ? {
+                        width: pill.width,
+                        transform: `translate(${pill.left}px, -50%)`,
+                        transitionProperty: pillReady
+                          ? "transform, width"
+                          : "none",
+                        transitionDuration: "var(--dur-control)",
+                        transitionTimingFunction: "var(--ease-emphasized)",
+                      }
+                    : { opacity: 0 }
+                }
+              />
+            </div>
             {tabs.map((t, i) => {
               const isPreview =
                 (t.kind === "editor" ||
