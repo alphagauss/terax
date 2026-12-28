@@ -426,4 +426,40 @@ describe("TabBar overflow layout and reveal", () => {
     await renderTabBar(root, { tabs: [tabs[0]], activeId: 1 });
     expect(scroll?.style.maskImage).toBeFalsy();
   });
+
+  it("reserves italic overhang room for preview tab titles without widening normal tabs", async () => {
+    const tabs: Tab[] = [
+      {
+        kind: "editor",
+        id: 1,
+        spaceId: "default",
+        title: "docker-compose.yml",
+        path: "/repo/docker-compose.yml",
+        dirty: false,
+        preview: true,
+      },
+      {
+        kind: "editor",
+        id: 2,
+        spaceId: "default",
+        title: "package.json",
+        path: "/repo/package.json",
+        dirty: false,
+        preview: false,
+      },
+    ];
+    await renderTabBar(root, { tabs, activeId: 1 });
+
+    const previewLabel = container.querySelector<HTMLElement>(
+      '[data-tab-id="1"] span.truncate',
+    );
+    const pinnedLabel = container.querySelector<HTMLElement>(
+      '[data-tab-id="2"] span.truncate',
+    );
+    expect(previewLabel?.className).toContain("italic");
+    expect(previewLabel?.className).toContain("px-1");
+    expect(previewLabel?.className).toContain("-mx-1");
+    expect(pinnedLabel?.className).not.toContain("italic");
+    expect(pinnedLabel?.className).not.toContain("px-1");
+  });
 });

@@ -518,10 +518,14 @@ export function TabBar({
                     )}
                   >
                     <TabIcon tab={t} />
-                    {/* Preview tabs use italic to signal the transient state,
-                        matching the visual convention from VSCode. */}
+                    {/* 预览标签使用斜体区分临时态；配合 truncate 时用对称内外边距留出字形倾斜缓冲，避免首尾被 overflow: hidden 裁切且不改变标签占位宽度。 */}
                     <Hint content={filePath}>
-                      <span className={cn("truncate", isPreview && "italic")}>
+                      <span
+                        className={cn(
+                          "truncate",
+                          isPreview && "italic px-1 -mx-1",
+                        )}
+                      >
                         {labelFor(t)}
                       </span>
                     </Hint>
