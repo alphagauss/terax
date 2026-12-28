@@ -22,6 +22,7 @@ import {
 } from "@/components/menu/dropdown-menu";
 import { Button } from "@/components/controls/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { prefersReducedMotion } from "@/lib/motion";
 import { IS_WINDOWS } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import {
@@ -69,6 +70,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { filePathFor, labelFor } from "@/modules/tabs/lib/tabLabel";
+import {
+  hasTabBarOverflow,
+  scrollTabIntoView,
+  tabScrollMaskImage,
+} from "@/modules/tabs/lib/tabScroll";
 
 type Props = {
   groupId: number;
@@ -149,8 +155,10 @@ export function TabBar({
   const newPrivateShortcut = useShortcutLabel("tab.newPrivate");
   const newEditorShortcut = useShortcutLabel("tab.newEditor");
   const newWebPreviewShortcut = useShortcutLabel("tab.newWebPreview");
+  const barRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [scrollMask, setScrollMask] = useState<string | undefined>();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const dragSnapshot = useWorkbenchDragSnapshot();
@@ -212,19 +220,33 @@ export function TabBar({
     setPill(el ? { left: el.offsetLeft, width: el.offsetWidth } : null);
   }, []);
 
+  const syncScrollMask = useCallback(() => {
+    setScrollMask(tabScrollMaskImage(scrollRef.current));
+  }, []);
+
+  const revealTab = useCallback((tabId: number) => {
+    scrollTabIntoView(scrollRef.current, tabId);
+  }, []);
+
   useLayoutEffect(() => {
     void activeId;
     void tabs;
     measurePill();
-  }, [measurePill, activeId, tabs]);
+    syncScrollMask();
+  }, [measurePill, syncScrollMask, activeId, tabs]);
 
   useEffect(() => {
     const list = listRef.current;
-    if (!list) return;
-    const ro = new ResizeObserver(measurePill);
-    ro.observe(list);
+    const scroll = scrollRef.current;
+    if (!list && !scroll) return;
+    const ro = new ResizeObserver(() => {
+      measurePill();
+      syncScrollMask();
+    });
+    if (list) ro.observe(list);
+    if (scroll) ro.observe(scroll);
     return () => ro.disconnect();
-  }, [measurePill]);
+  }, [measurePill, syncScrollMask]);
 
   // Hold the transition off until the pill is first placed, so it never slides
   // in from the origin on mount.
@@ -245,41 +267,56 @@ export function TabBar({
 
   // Horizontal wheel scroll without holding shift.
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
+    const bar = barRef.current;
+    if (!bar) return;
     const onWheel = (e: WheelEvent) => {
+      const scroll = scrollRef.current;
+      if (!scroll || !hasTabBarOverflow(scroll)) return;
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
-      if (el.scrollWidth > el.clientWidth) {
-        el.scrollBy({ left: e.deltaY, behavior: "smooth" });
-      }
+      scroll.scrollBy({
+        left: e.deltaY,
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      });
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    bar.addEventListener("wheel", onWheel, { passive: false });
+    return () => bar.removeEventListener("wheel", onWheel);
   }, []);
 
-  // Keep the active tab visible after selection / open.
+  // Keep the active tab fully visible inside the tab strip viewport.
   useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const active = el.querySelector<HTMLElement>(`[data-tab-id="${activeId}"]`);
-    active?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [activeId]);
+    revealTab(activeId);
+  }, [activeId, revealTab]);
 
   return (
     <div
-      ref={scrollRef}
+      ref={barRef}
       data-workbench-tabbar={groupId}
-      className="min-w-0 flex-1 scroll-smooth overflow-x-auto overflow-y-hidden overscroll-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="flex min-w-0 flex-1 items-center"
     >
-      <div className="flex w-max items-center gap-0.5">
+      {/* 未溢出时贴合标签总宽，溢出时自动收缩为右侧新建槽位让出独立空间，并以有界边缘渐隐提示可滚动方向。 */}
+      <div
+        ref={scrollRef}
+        data-workbench-tab-scroll={groupId}
+        onScroll={syncScrollMask}
+        className="relative min-w-0 overflow-x-auto overflow-y-hidden overscroll-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        style={
+          scrollMask
+            ? {
+                maskImage: scrollMask,
+                WebkitMaskImage: scrollMask,
+              }
+            : undefined
+        }
+      >
         <Tabs
           value={String(activeId)}
           onValueChange={(v) => onSelect(Number(v))}
+          className="w-max"
         >
           <TabsList
             ref={listRef}
-            className="relative h-7 w-max gap-0.5 bg-transparent p-0"
+            className="relative h-7 w-max gap-0.5 bg-transparent p-0 pr-0.5"
           >
             <span
               aria-hidden
@@ -409,6 +446,7 @@ export function TabBar({
                     if (st?.active) finishWorkbenchDrag(true);
                     else if (st) {
                       onSelect(t.id);
+                      if (t.id === activeId) revealTab(t.id);
                     }
                     endDrag(e.currentTarget);
                   }}
@@ -416,6 +454,7 @@ export function TabBar({
                     finishWorkbenchDrag(false);
                     endDrag(e.currentTarget);
                   }}
+                  onFocus={() => revealTab(t.id)}
                   onDoubleClick={() => isPreview && onPin(t.id)}
                   onAuxClick={(e) => {
                     if (e.button === 1 && canClose) {
@@ -727,16 +766,13 @@ export function TabBar({
             })}
           </TabsList>
         </Tabs>
-        {/* 正常宽度下跟随标签，横向溢出时吸附在滚动视口右侧。 */}
+      </div>
+      {/* 正常宽度下紧跟标签末尾，横向溢出时停靠右缘，不覆盖下层标签。 */}
+      <div className="flex shrink-0 items-center">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Hint content={tr("newTab")}>
-              <Button
-                aria-label={tr("newTab")}
-                variant="ghost"
-                size="icon-sm"
-                className="sticky right-0 z-10 shrink-0 bg-card"
-              >
+              <Button aria-label={tr("newTab")} variant="ghost" size="icon-sm">
                 <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2} />
               </Button>
             </Hint>

@@ -41,11 +41,48 @@ describe("TabBar close control", () => {
   });
 });
 
-describe("TabBar new-tab control", () => {
-  it("keeps the new-tab trigger visible at the scrolling edge", () => {
-    expect(source).toContain("sticky right-0 z-10 shrink-0 bg-card");
-  });
-});
+const noop = () => {};
+
+function renderTabBar(
+  root: ReturnType<typeof createRoot>,
+  props: {
+    tabs: Tab[];
+    activeId?: number;
+    onSelect?: (id: number) => void;
+    onOpenDiffFile?: (
+      path: string,
+      repoRoot: string,
+      groupId: number,
+      tabId: number,
+    ) => void;
+  },
+) {
+  return act(async () =>
+    root.render(
+      createElement(TabBar, {
+        groupId: 1,
+        tabs: props.tabs,
+        activeId: props.activeId ?? 1,
+        activeGroup: true,
+        canClose: true,
+        onSelect: props.onSelect ?? noop,
+        onNew: noop,
+        onNewBlock: noop,
+        onNewPrivate: noop,
+        onNewWebPreview: noop,
+        onNewEditor: noop,
+        onClose: noop,
+        onOpenDiffFile: props.onOpenDiffFile ?? noop,
+        onRunPythonFile: noop,
+        onAttachFileToAgent: noop,
+        onPin: noop,
+        onRename: noop,
+        onDropTab: noop,
+        onSplitTab: noop,
+      }),
+    ),
+  );
+}
 
 describe("TabBar interaction colors", () => {
   it("uses shared active and hover semantics without mode overrides", () => {
@@ -95,32 +132,7 @@ describe("TabBar file actions", () => {
   }
 
   async function renderTabMenu(tab: Tab) {
-    const noop = () => {};
-    await act(async () =>
-      root.render(
-        createElement(TabBar, {
-          groupId: 1,
-          tabs: [tab],
-          activeId: 1,
-          activeGroup: true,
-          canClose: true,
-          onSelect: noop,
-          onNew: noop,
-          onNewBlock: noop,
-          onNewPrivate: noop,
-          onNewWebPreview: noop,
-          onNewEditor: noop,
-          onClose: noop,
-          onOpenDiffFile: openDiffFile,
-          onRunPythonFile: noop,
-          onAttachFileToAgent: noop,
-          onPin: noop,
-          onRename: noop,
-          onDropTab: noop,
-          onSplitTab: noop,
-        }),
-      ),
-    );
+    await renderTabBar(root, { tabs: [tab], onOpenDiffFile: openDiffFile });
     await openMenu();
   }
 
@@ -232,5 +244,111 @@ describe("TabBar file actions", () => {
       ["src/file.ts"],
       ["0123456789abcdef"],
     ]);
+  });
+});
+
+describe("TabBar overflow layout and reveal", () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the new-tab button outside the scroll viewport, fades overflow edges, and reveals clipped tabs on switch or re-click", async () => {
+    const tabs: Tab[] = [1, 2, 3].map((id) => ({
+      kind: "terminal",
+      id,
+      spaceId: "default",
+      title: `Tab ${id}`,
+      private: false,
+    }));
+    await renderTabBar(root, { tabs, activeId: 1 });
+
+    const bar = container.querySelector<HTMLElement>(
+      '[data-workbench-tabbar="1"]',
+    );
+    const scroll = container.querySelector<HTMLElement>(
+      '[data-workbench-tab-scroll="1"]',
+    );
+    const newTabButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="newTab"]',
+    );
+    expect(bar).not.toBeNull();
+    expect(scroll).not.toBeNull();
+    expect(newTabButton).not.toBeNull();
+    expect(scroll?.contains(newTabButton as Node)).toBe(false);
+    expect(bar?.contains(newTabButton as Node)).toBe(true);
+    expect(newTabButton?.className).not.toContain("sticky");
+    expect(newTabButton?.className).not.toContain("bg-card");
+    expect(scroll?.style.maskImage).toBeFalsy();
+
+    Object.defineProperty(scroll, "clientWidth", {
+      value: 200,
+      configurable: true,
+    });
+    Object.defineProperty(scroll, "scrollWidth", {
+      value: 420,
+      configurable: true,
+    });
+    Object.defineProperty(scroll, "clientLeft", {
+      value: 0,
+      configurable: true,
+    });
+    vi.spyOn(scroll as HTMLElement, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 200, 28),
+    );
+    vi.spyOn(scroll as HTMLElement, "scrollTo").mockImplementation(
+      (options?: ScrollToOptions | number) => {
+        if (!scroll) return;
+        if (typeof options === "number") scroll.scrollLeft = options;
+        else if (typeof options?.left === "number")
+          scroll.scrollLeft = options.left;
+      },
+    );
+
+    const tab3Cell = scroll?.querySelector<HTMLElement>('[data-tab-id="3"]');
+    expect(tab3Cell).not.toBeNull();
+    const tab3Rect = vi.spyOn(tab3Cell as HTMLElement, "getBoundingClientRect");
+    tab3Rect.mockReturnValue(new DOMRect(160, 0, 90, 28));
+
+    await renderTabBar(root, { tabs, activeId: 3 });
+    expect(scroll?.style.maskImage).toContain("linear-gradient(to right");
+    expect(scroll?.scrollLeft).toBe(70);
+
+    // 当前已激活标签被滚出一半后再次点击，仍需滚回完整可见。
+    if (scroll) scroll.scrollLeft = 20;
+    tab3Rect.mockReturnValue(new DOMRect(175, 0, 90, 28));
+    const tab3Trigger = tab3Cell?.querySelector<HTMLElement>('[role="tab"]');
+    await act(async () => {
+      tab3Trigger?.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          pointerId: 1,
+          clientX: 185,
+          clientY: 14,
+        }),
+      );
+      tab3Trigger?.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          button: 0,
+          pointerId: 1,
+          clientX: 185,
+          clientY: 14,
+        }),
+      );
+    });
+    expect(scroll?.scrollLeft).toBe(105);
   });
 });
