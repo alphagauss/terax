@@ -1,3 +1,12 @@
+.split-diff-view {
+  background-color: var(--split-diff-background);
+}
+
+/* 悬浮滚动条下右侧编辑器会延伸至右边缘，背景交由外层承接以透出 -1 层的变更概览。 */
+.split-diff-view .cm-editor.cm-merge-b {
+  background-color: transparent;
+}
+
 .split-diff-view .cm-mergeViewEditor:first-child {
   flex: 0 0 var(--split-diff-left-width);
 }

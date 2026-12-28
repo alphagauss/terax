@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
+import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ theme: [] }));
+const mocks = vi.hoisted(() => ({ theme: [] as Extension }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -42,6 +43,7 @@ let root: Root | null = null;
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
+  mocks.theme = [];
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.replaceChildren();
@@ -259,4 +261,80 @@ it("分栏提交保留编辑器和内容，滚动条随比例对齐，容器变�
       .querySelector<HTMLElement>(".split-diff-view")
       ?.style.getPropertyValue("--split-diff-left-width"),
   ).toBe("50%");
+});
+
+it("同步编辑器背景色到外层容器，并在滚动容器高度变化时刷新变更概览", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mocks.theme = EditorView.theme({ "&": { backgroundColor: "#1f1f1f" } });
+  const observers: { targets: Element[]; notify: () => void }[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observer: (typeof observers)[number];
+      constructor(callback: () => void) {
+        this.observer = { targets: [], notify: callback };
+        observers.push(this.observer);
+      }
+      observe(target: Element) {
+        this.observer.targets.push(target);
+      }
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    callback(0);
+    return 1;
+  });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  const render = () =>
+    act(() =>
+      root?.render(
+        <SplitDiffView
+          original={"keep\nold\nend"}
+          modified={"keep\nnew\nend"}
+          path="file.txt"
+          wordWrap={false}
+        />,
+      ),
+    );
+
+  await render();
+  const shell = container.querySelector<HTMLElement>(".split-diff-view");
+  const mergeView = container.querySelector<HTMLElement>(".cm-mergeView");
+  const rail = container.querySelector<HTMLDivElement>(".cm-changeOverview");
+  if (!shell || !mergeView || !rail) throw new Error("missing split view");
+
+  expect(shell.style.getPropertyValue("--split-diff-background")).not.toBe("");
+  const darkBg = shell.style.getPropertyValue("--split-diff-background");
+
+  // 切换主题后同步更新外层背景变量，保证透明右侧编辑器下底色一致。
+  mocks.theme = EditorView.theme({ "&": { backgroundColor: "#ffffff" } });
+  await render();
+  const lightBg = shell.style.getPropertyValue("--split-diff-background");
+  expect(lightBg).not.toBe("");
+  expect(lightBg).not.toBe(darkBg);
+
+  // 仅外层滚动容器高度变化跨越溢出阈值时，变更概览随之显示与隐藏。
+  let clientHeight = 300;
+  Object.defineProperties(mergeView, {
+    scrollHeight: { get: () => 200 },
+    clientHeight: { get: () => clientHeight },
+  });
+  const railObserver = observers.find((item) =>
+    item.targets.includes(mergeView),
+  );
+  if (!railObserver) throw new Error("missing rail observer");
+
+  act(() => railObserver.notify());
+  expect(rail.hidden).toBe(true);
+
+  clientHeight = 100;
+  act(() => railObserver.notify());
+  expect(rail.hidden).toBe(false);
+  expect(rail.querySelector(".cm-changeOverview-deleted")).not.toBeNull();
+  expect(rail.querySelector(".cm-changeOverview-added")).not.toBeNull();
 });

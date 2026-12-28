@@ -54,6 +54,21 @@ type SplitDiffViewProps = {
   wordWrap: boolean;
 };
 
+function syncEditorBackground(view: MergeView, shell: HTMLElement | null) {
+  if (!shell) return;
+  const win = view.dom.ownerDocument.defaultView ?? window;
+  const background = win.getComputedStyle(view.a.dom).backgroundColor;
+  if (
+    background &&
+    background !== "rgba(0, 0, 0, 0)" &&
+    background !== "transparent"
+  ) {
+    shell.style.setProperty("--split-diff-background", background);
+  } else {
+    shell.style.removeProperty("--split-diff-background");
+  }
+}
+
 function replaceDoc(view: EditorView, doc: string) {
   if (view.state.doc.toString() === doc) return;
 
@@ -135,6 +150,7 @@ export const SplitDiffView = forwardRef<FindHandle, SplitDiffViewProps>(
     const panelId = useId();
     const [leftRatio, setLeftRatio] = useState(0.5);
     const [editorWidth, setEditorWidth] = useState(0);
+    const shellRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const leftScrollbarRef = useRef<HTMLDivElement>(null);
     const rightScrollbarRef = useRef<HTMLDivElement>(null);
@@ -219,6 +235,10 @@ export const SplitDiffView = forwardRef<FindHandle, SplitDiffViewProps>(
       const widthObserver = new ResizeObserver(measureWidth);
       if (editors) widthObserver.observe(editors);
       measureWidth();
+      // 容器仅高度变化时，height: auto 的子编辑器不会触发 geometryChanged，需单独刷新概览可见性。
+      const railObserver = new ResizeObserver(scheduleRail);
+      railObserver.observe(view.dom);
+      syncEditorBackground(view, shellRef.current);
       const rememberLeftFocus = () => {
         lastFocusedViewRef.current = view.a;
       };
@@ -262,6 +282,7 @@ export const SplitDiffView = forwardRef<FindHandle, SplitDiffViewProps>(
         cancelled = true;
         cancelAnimationFrame(railFrame);
         widthObserver.disconnect();
+        railObserver.disconnect();
         leftBinding.destroy();
         rightBinding.destroy();
         syncScrollbarsRef.current = () => undefined;
@@ -290,6 +311,7 @@ export const SplitDiffView = forwardRef<FindHandle, SplitDiffViewProps>(
           effects: themeCompartment.reconfigure(themeExt),
         });
       }
+      syncEditorBackground(view, shellRef.current);
     }, [themeExt]);
 
     useEffect(() => {
@@ -317,6 +339,7 @@ export const SplitDiffView = forwardRef<FindHandle, SplitDiffViewProps>(
 
     return (
       <div
+        ref={shellRef}
         className="split-diff-view relative flex h-full min-h-0 min-w-0 flex-col"
         style={
           {
