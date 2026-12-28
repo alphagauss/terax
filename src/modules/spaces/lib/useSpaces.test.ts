@@ -12,7 +12,14 @@ vi.mock("@/modules/workspace-process", () => ({
 vi.mock("@/modules/workspace", () => ({
   currentWorkspaceEnv: () => ({ kind: "local" }),
 }));
-import { createDefaultSpace, normalizeSpaceRoot, useSpaces } from "./useSpaces";
+vi.mock("@/lib/platform", () => ({ IS_WINDOWS: true }));
+import {
+  createDefaultSpace,
+  findSpaceByRoot,
+  normalizeSpaceRoot,
+  useSpaces,
+  withDefaultSpace,
+} from "./useSpaces";
 
 beforeEach(() => {
   useSpaces.setState({
@@ -24,73 +31,32 @@ beforeEach(() => {
 });
 
 describe("Space directory metadata", () => {
-  it("keeps the saved root and name while unlocked, and renames only on a different relock root", () => {
-    const space = useSpaces
-      .getState()
-      .create({ name: "Space 2", root: "/work/alpha" });
-    const read = () =>
-      useSpaces.getState().spaces.find((item) => item.id === space.id);
-    useSpaces.getState().setRootLocked(space.id, false, "/work/beta");
-    expect(read()).toMatchObject({
-      root: "/work/alpha",
+  it("binds project spaces uniquely to canonical paths and preserves custom names", () => {
+    const first = useSpaces.getState().create({ root: "C:\\work\\alpha\\" });
+    expect(first).toMatchObject({
+      root: "c:/work/alpha",
       name: "alpha",
-      rootLocked: false,
     });
-    useSpaces.getState().setRootLocked(space.id, true, "/work/alpha/");
-    expect(read()).toMatchObject({
-      root: "/work/alpha",
-      name: "alpha",
-      rootLocked: true,
-    });
-    useSpaces.getState().setRootLocked(space.id, false, null);
-    useSpaces.getState().setRootLocked(space.id, true, "/work/beta");
-    expect(read()).toMatchObject({
-      root: "/work/beta",
-      name: "beta",
-      rootLocked: true,
+    useSpaces.getState().rename(first.id, "My project");
+    const duplicate = useSpaces.getState().create({ root: "c:/WORK/ALPHA" });
+    expect(duplicate.id).toBe(first.id);
+    expect(useSpaces.getState().spaces).toHaveLength(2);
+    expect(
+      findSpaceByRoot(useSpaces.getState().spaces, "C:/work/alpha/"),
+    ).toMatchObject({
+      id: first.id,
+      name: "My project",
+      root: "c:/work/alpha",
     });
     expect(writes.save).toHaveBeenLastCalledWith(
       "spaces",
       useSpaces.getState().spaces,
     );
-    useSpaces.getState().rename(space.id, "My project");
-    useSpaces.getState().setRoot(space.id, "/work/gamma");
-    expect(read()).toMatchObject({
-      root: "/work/gamma",
-      name: "My project",
-      autoName: false,
-    });
   });
 
-  it("binds the first root but never overwrites a name edited before binding", () => {
-    const space = useSpaces.getState().create({ name: "Space 2", root: null });
-    expect(space).toMatchObject({
-      root: null,
-      rootLocked: true,
-      autoName: true,
-    });
-    useSpaces.getState().rename(space.id, "Research");
-    useSpaces.getState().setRoot(space.id, "/work/project");
-    expect(useSpaces.getState().spaces[1]).toMatchObject({
-      name: "Research",
-      root: "/work/project",
-    });
-  });
-
-  it("does not resurrect an old root when locking an empty following space", () => {
-    const space = useSpaces.getState().create({ name: "a", root: "/old" });
-    useSpaces.getState().setRootLocked(space.id, false, null);
-    useSpaces.getState().setRootLocked(space.id, true, null);
-    expect(useSpaces.getState().spaces[1]).toMatchObject({
-      root: null,
-      rootLocked: true,
-      name: "old",
-    });
-  });
-
-  it("keeps Default first and permanent while ordinary spaces can move and disappear", () => {
-    const a = useSpaces.getState().create({ name: "a", root: null });
-    const b = useSpaces.getState().create({ name: "b", root: null });
+  it("keeps Default first, unlocked with null root, and permanent while ordinary spaces can move and disappear", () => {
+    const a = useSpaces.getState().create({ root: "/work/a" });
+    const b = useSpaces.getState().create({ root: "/work/b" });
     useSpaces.getState().reorder([b.id, DEFAULT_SPACE_ID, a.id]);
     useSpaces.getState().rename(DEFAULT_SPACE_ID, "Changed");
     useSpaces.getState().remove(DEFAULT_SPACE_ID);
@@ -101,7 +67,7 @@ describe("Space directory metadata", () => {
     ]);
     expect(useSpaces.getState().spaces[0]).toMatchObject({
       name: "Default",
-      rootLocked: false,
+      root: null,
     });
     expect(writes.remove).not.toHaveBeenCalled();
     useSpaces.getState().remove(b.id);
@@ -109,6 +75,9 @@ describe("Space directory metadata", () => {
       DEFAULT_SPACE_ID,
       a.id,
     ]);
+    expect(
+      withDefaultSpace([{ ...createDefaultSpace(), root: "/stale" }])[0].root,
+    ).toBeNull();
   });
 
   it.each([

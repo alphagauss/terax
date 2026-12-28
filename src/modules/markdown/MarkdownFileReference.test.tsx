@@ -105,7 +105,7 @@ describe("Markdown file references", () => {
     );
     const openDirectory = [
       ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
-    ].find((item) => item.textContent === "spaces:openInNewSpace");
+    ].find((item) => item.textContent === "spaces:openInSpace");
     expect(openDirectory).toBeDefined();
     await act(async () => openDirectory?.click());
     expect(onOpenDirectory).toHaveBeenCalledTimes(2);

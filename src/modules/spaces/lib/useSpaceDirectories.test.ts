@@ -69,34 +69,35 @@ afterEach(async () => {
 });
 
 describe("Space directory actions", () => {
-  it("reuses only locked project roots, preferring the active match and then list order", async () => {
+  it("jumps to the existing project space when opening a bound path through any entry", async () => {
     const store = useSpaces.getState();
-    store.setRoot(DEFAULT_SPACE_ID, "C:/work/project");
-    const unlocked = store.create({ root: "C:/work/project", name: "project" });
-    store.setRootLocked(unlocked.id, false, null);
-    const first = store.create({ root: "C:/work/project", name: "project" });
-    const second = store.create({ root: "c:/WORK/PROJECT", name: "project" });
-    store.rename(first.id, "My project");
-    store.setActive(second.id);
+    const project = store.create({ root: "C:/work/project" });
+    const other = store.create({ root: "C:/work/other" });
+    store.rename(project.id, "My project");
+    store.setActive(other.id);
 
-    await act(async () => directories.openDirectories(["C:/work/project/"]));
-    expect(useSpaces.getState().activeId).toBe(second.id);
-    store.setActive(unlocked.id);
-    await act(async () => directories.openDirectories(["c:/work/PROJECT"]));
-    expect(useSpaces.getState().activeId).toBe(first.id);
-    expect(useSpaces.getState().spaces[2]).toMatchObject({
-      id: first.id,
+    await act(async () => {
+      await directories.openDirectory("c:/WORK/PROJECT/");
+    });
+    expect(useSpaces.getState().activeId).toBe(project.id);
+    expect(useSpaces.getState().spaces).toHaveLength(3);
+    expect(useSpaces.getState().spaces[1]).toMatchObject({
+      id: project.id,
       name: "My project",
     });
+
+    store.setActive(DEFAULT_SPACE_ID);
+    mocks.picker.mockResolvedValue("C:\\work\\project");
+    await act(async () => directories.chooseDirectory());
+    expect(useSpaces.getState().activeId).toBe(project.id);
+
+    store.setActive(other.id);
+    await act(async () => directories.openDirectories(["c:/work/PROJECT"]));
+    expect(useSpaces.getState().activeId).toBe(project.id);
     expect(mocks.createWorkbench).not.toHaveBeenCalled();
   });
 
-  it("creates locked spaces for all new directories without reusing unlocked roots or parents", async () => {
-    const store = useSpaces.getState();
-    const unlocked = store.create({ root: "/project", name: "project" });
-    store.setRootLocked(unlocked.id, false, null);
-    const original = useSpaces.getState().spaces[1];
-
+  it("creates distinct spaces for new directories and subdirectories without duplicating exact paths", async () => {
     await act(async () =>
       directories.openDirectories([
         "/project",
@@ -106,16 +107,15 @@ describe("Space directory actions", () => {
       ]),
     );
     const spaces = useSpaces.getState().spaces;
-    expect(spaces).toHaveLength(5);
-    expect(spaces[1]).toBe(original);
-    expect(spaces.slice(2)).toMatchObject([
-      { root: "/project", rootLocked: true, name: "project" },
-      { root: "/project/child", rootLocked: true, name: "child" },
-      { root: "/other", rootLocked: true, name: "other" },
+    expect(spaces).toHaveLength(4);
+    expect(spaces.slice(1)).toMatchObject([
+      { root: "/project", name: "project" },
+      { root: "/project/child", name: "child" },
+      { root: "/other", name: "other" },
     ]);
-    expect(useSpaces.getState().activeId).toBe(spaces[2].id);
+    expect(useSpaces.getState().activeId).toBe(spaces[1].id);
     expect(mocks.createWorkbench.mock.calls.map(([id]) => id)).toEqual(
-      spaces.slice(2).map((space) => space.id),
+      spaces.slice(1).map((space) => space.id),
     );
   });
 
@@ -127,71 +127,48 @@ describe("Space directory actions", () => {
     expect(mocks.error).toHaveBeenCalledTimes(1);
   });
 
-  it("opens Default selections in a new empty workbench and edits ordinary spaces in place", async () => {
+  it("opens a picked directory in a new bound space and opens a different directory as another space", async () => {
     mocks.picker.mockResolvedValue("C:\\work\\project");
-    await act(async () => directories.chooseDirectory(DEFAULT_SPACE_ID));
-    const space = useSpaces.getState().spaces[1];
-    expect(space).toMatchObject({
+    await act(async () => directories.chooseDirectory());
+    const first = useSpaces.getState().spaces[1];
+    expect(first).toMatchObject({
       root: "c:/work/project",
       name: "project",
-      rootLocked: true,
     });
-    expect(useSpaces.getState().activeId).toBe(space.id);
-    expect(mocks.createWorkbench).toHaveBeenCalledExactlyOnceWith(space.id);
+    expect(useSpaces.getState().activeId).toBe(first.id);
+    expect(mocks.createWorkbench).toHaveBeenCalledExactlyOnceWith(first.id);
     expect(mocks.authorize).toHaveBeenCalledWith("C:/work/project");
+
     await act(async () => {
-      await directories.openDirectory("/work/other", space.id);
+      await directories.openDirectory("/work/other");
     });
-    expect(useSpaces.getState().spaces).toHaveLength(2);
-    expect(useSpaces.getState().spaces[1]).toMatchObject({
+    const second = useSpaces.getState().spaces[2];
+    expect(useSpaces.getState().spaces).toHaveLength(3);
+    expect(first.root).toBe("c:/work/project");
+    expect(second).toMatchObject({
       root: "/work/other",
       name: "other",
     });
-    expect(mocks.createWorkbench).toHaveBeenCalledTimes(1);
+    expect(useSpaces.getState().activeId).toBe(second.id);
+    expect(mocks.createWorkbench).toHaveBeenCalledTimes(2);
   });
 
   it("does not create spaces for cancelled pickers, non-directories or denied authorization", async () => {
     mocks.picker.mockResolvedValue(null);
-    await act(async () => directories.chooseDirectory(null));
+    await act(async () => directories.chooseDirectory());
     mocks.invoke.mockResolvedValue({ kind: "file" });
     await act(async () => {
-      await directories.openDirectory("/file", null);
+      await directories.openDirectory("/file");
     });
     expect(mocks.authorize).not.toHaveBeenCalled();
     mocks.invoke.mockResolvedValue({ kind: "dir" });
     mocks.authorize.mockRejectedValue(new Error("Access denied"));
     await act(async () => {
-      await directories.openDirectory("/denied", null);
+      await directories.openDirectory("/denied");
     });
     expect(useSpaces.getState().spaces).toHaveLength(1);
     expect(mocks.createWorkbench).not.toHaveBeenCalled();
     expect(mocks.error).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps asynchronous directory selection attached to the original space", async () => {
-    const a = useSpaces.getState().create({ root: "/a", name: "a" });
-    const b = useSpaces.getState().create({ root: "/b", name: "b" });
-    let finish: (path: string) => void = () => {};
-    mocks.picker.mockReturnValue(
-      new Promise<string>((resolve) => {
-        finish = resolve;
-      }),
-    );
-    const pending = directories.chooseDirectory(a.id);
-    useSpaces.getState().setActive(b.id);
-    finish("/chosen");
-    await act(async () => pending);
-    expect(useSpaces.getState().spaces[1].root).toBe("/chosen");
-    expect(useSpaces.getState().spaces[2].root).toBe("/b");
-    expect(useSpaces.getState().activeId).toBe(b.id);
-    const deleted = directories.chooseDirectory(a.id);
-    useSpaces.getState().remove(a.id);
-    finish("/late");
-    await act(async () => deleted);
-    expect(useSpaces.getState().spaces.map((space) => space.root)).toEqual([
-      null,
-      "/b",
-    ]);
   });
 
   it.each<WorkspaceEnv>([
@@ -199,7 +176,7 @@ describe("Space directory actions", () => {
     { kind: "ssh", profileId: "server" },
   ])("uses a cancellable environment dialog for $kind", async (env) => {
     mocks.env = env;
-    await act(async () => directories.chooseDirectory(null));
+    await act(async () => directories.chooseDirectory());
     expect(mocks.picker).not.toHaveBeenCalled();
     expect(directories.request).not.toBeNull();
     let finish: (path: string) => void = () => {};

@@ -65,7 +65,7 @@ export function FileActionItems({
           {t(
             target.isDir
               ? onOpenDirectory
-                ? "spaces:openInNewSpace"
+                ? "spaces:openInSpace"
                 : "fileActions.openDirectory"
               : "fileActions.open",
           )}

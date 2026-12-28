@@ -22,8 +22,6 @@ import CopyXIcon from "@hugeicons/core-free-icons/CopyXIcon";
 import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
 import FolderOpenIcon from "@hugeicons/core-free-icons/FolderOpenIcon";
 import ListChevronsDownUpIcon from "@hugeicons/core-free-icons/ListChevronsDownUpIcon";
-import SquareLock01Icon from "@hugeicons/core-free-icons/SquareLock01Icon";
-import SquareUnlock01Icon from "@hugeicons/core-free-icons/SquareUnlock01Icon";
 import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
 import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -44,9 +42,7 @@ type Props = {
   checkingAllTabs: boolean;
   confirmingCloseAllTabs: boolean;
   onCloseAllTabs: () => void;
-  onNewSpace: () => void;
-  onNewSpaceFromDirectory: () => void;
-  onToggleRootLock: (id: string) => void;
+  onOpenFolder: () => void;
   onDeleteSpace: (id: string) => void;
   onNewTabInSpace: (spaceId: string) => void;
   onJumpTab: (id: number) => void;
@@ -102,9 +98,7 @@ export function SpaceSwitcher({
   checkingAllTabs,
   confirmingCloseAllTabs,
   onCloseAllTabs,
-  onNewSpace,
-  onNewSpaceFromDirectory,
-  onToggleRootLock,
+  onOpenFolder,
   onDeleteSpace,
   onNewTabInSpace,
   onJumpTab,
@@ -430,7 +424,6 @@ export function SpaceSwitcher({
                             setActive(sp.id);
                             onOpenChange(false);
                           }}
-                          onToggleRootLock={() => onToggleRootLock(sp.id)}
                           onStartRename={() => setEditingId(sp.id)}
                           onCommitRename={(name) => {
                             const v = name.trim();
@@ -456,27 +449,14 @@ export function SpaceSwitcher({
                   variant="ghost"
                   size="sm"
                   className="min-w-0 flex-1 justify-start"
-                  onClick={onNewSpaceFromDirectory}
+                  onClick={onOpenFolder}
                 >
                   <HugeiconsIcon
                     icon={FolderOpenIcon}
                     size={14}
                     strokeWidth={1.75}
                   />
-                  <span className="truncate">{t("fromFolder")}</span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={onNewSpace}
-                >
-                  <HugeiconsIcon
-                    icon={PlusSignIcon}
-                    size={14}
-                    strokeWidth={1.75}
-                  />
-                  <span>{t("newSpace")}</span>
+                  <span className="truncate">{t("openFolder")}</span>
                 </Button>
               </div>
             </>
@@ -525,7 +505,6 @@ type SpaceRowProps = {
   onPointerUp: (e: React.PointerEvent, onActivate?: () => void) => void;
   onToggle: () => void;
   onSwitch: () => void;
-  onToggleRootLock: () => void;
   onStartRename: () => void;
   onCommitRename: (name: string) => void;
   onCancelRename: () => void;
@@ -551,7 +530,6 @@ function SpaceRow({
   onPointerUp,
   onToggle,
   onSwitch,
-  onToggleRootLock,
   onStartRename,
   onCommitRename,
   onCancelRename,
@@ -632,16 +610,24 @@ function SpaceRow({
             className="ml-0.5"
           />
         ) : (
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-xs font-medium",
-              isActive
-                ? "text-[color:color-mix(in_oklab,var(--primary)_60%,var(--foreground))]"
-                : "text-foreground",
-            )}
+          <Hint
+            content={
+              space.id === DEFAULT_SPACE_ID
+                ? t("defaultSpaceHint")
+                : (space.root ?? undefined)
+            }
           >
-            {space.id === DEFAULT_SPACE_ID ? t("defaultSpace") : space.name}
-          </span>
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate text-xs font-medium",
+                isActive
+                  ? "text-[color:color-mix(in_oklab,var(--primary)_60%,var(--foreground))]"
+                  : "text-foreground",
+              )}
+            >
+              {space.id === DEFAULT_SPACE_ID ? t("defaultSpace") : space.name}
+            </span>
+          </Hint>
         )}
         {!editing && (
           <div data-no-drag className="flex shrink-0 items-center gap-0.5">
@@ -659,31 +645,6 @@ function SpaceRow({
                 onClick={onNewTab}
               />
             </div>
-            <Hint
-              content={`${t(space.rootLocked ? "unlockDirectory" : "lockDirectory")}: ${space.root ?? t("directoryPending")}`}
-            >
-              <Button
-                data-no-drag
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t(
-                  space.rootLocked ? "unlockDirectory" : "lockDirectory",
-                )}
-                aria-pressed={space.rootLocked}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onToggleRootLock();
-                }}
-              >
-                <HugeiconsIcon
-                  icon={
-                    space.rootLocked ? SquareLock01Icon : SquareUnlock01Icon
-                  }
-                  size={13}
-                  strokeWidth={1.75}
-                />
-              </Button>
-            </Hint>
             <div className="relative flex h-6 min-w-6 items-center justify-center">
               <span
                 className={cn(

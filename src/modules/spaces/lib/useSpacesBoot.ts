@@ -20,6 +20,8 @@ import {
 } from "@/modules/spaces/lib/store";
 import {
   createDefaultSpace,
+  createProjectSpace,
+  projectSpaceRoot,
   withDefaultSpace,
   useSpaces,
 } from "@/modules/spaces/lib/useSpaces";
@@ -46,10 +48,10 @@ function discardOrphanedStates(loaded: LoadedSpaces): LoadedSpaces {
   return states.size === loaded.states.size ? loaded : { ...loaded, states };
 }
 
-/** 页面或锁定目录需要准备环境，解锁空态不主动访问保存的旧根。 */
+/** 页面或绑定项目目录需要准备环境，空默认 Space 不主动准备远端。 */
 function restoredPagesNeedEnvironment(loaded: LoadedSpaces): boolean {
   return (
-    loaded.spaces.some((space) => space.rootLocked && space.root) ||
+    loaded.spaces.some((space) => projectSpaceRoot(space) !== null) ||
     [...loaded.states.values()].some((state) => state.workbench !== null)
   );
 }
@@ -96,7 +98,9 @@ export function foregroundIntentForLoadedSpaces(
     : null;
   const space = loaded.spaces.find((item) => item.id === activeSpaceId);
   if (!workbench)
-    return { kind: space?.rootLocked && space.root ? "explorer" : "none" };
+    return {
+      kind: projectSpaceRoot(space) !== null ? "explorer" : "none",
+    };
   const tab =
     explicitlyActiveSerializedTab(workbench) ?? firstSerializedTab(workbench);
   return tab?.kind === "terminal"
@@ -187,15 +191,22 @@ export function useSpacesBoot({
         let createdSpaceId: string | null = null;
 
         if (spaces.length === 0) {
-          const root = initialWorkspaceRoot(
+          const launchRoot = initialWorkspaceRoot(
             env,
             currentWorkspaceBootstrap().launchDir,
           );
-          const meta = createDefaultSpace(root);
-          spaces = [meta];
-          createdSpaceId = meta.id;
-          activeSpaceId = meta.id;
-          await saveActiveId(meta.id);
+          const defaultSpace = createDefaultSpace();
+          if (launchRoot) {
+            const projectSpace = createProjectSpace(launchRoot);
+            spaces = [defaultSpace, projectSpace];
+            createdSpaceId = projectSpace.id;
+            activeSpaceId = projectSpace.id;
+          } else {
+            spaces = [defaultSpace];
+            createdSpaceId = defaultSpace.id;
+            activeSpaceId = defaultSpace.id;
+          }
+          await saveActiveId(activeSpaceId);
         }
 
         spaces = withDefaultSpace(spaces);
@@ -233,9 +244,10 @@ export function useSpacesBoot({
           [
             ...new Set([
               ...uniqueCwds(Object.values(state.tabs)),
-              ...spaces.flatMap((space) =>
-                space.rootLocked && space.root ? [space.root] : [],
-              ),
+              ...spaces.flatMap((space) => {
+                const root = projectSpaceRoot(space);
+                return root ? [root] : [];
+              }),
             ]),
           ].map((cwd) => native.workspaceAuthorize(cwd)),
         );

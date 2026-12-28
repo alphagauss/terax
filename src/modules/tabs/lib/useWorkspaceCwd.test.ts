@@ -118,50 +118,37 @@ describe("Space directory following", () => {
     expect(result.inheritedCwdForNewTab()).toBe("/home");
   });
 
-  it("isolates following per space, keeps names during cd, and restores fixed empty roots", async () => {
+  it("keeps Default following active tabs and pins project spaces to their bound root", async () => {
     useSpaces.setState({
       spaces: [createDefaultSpace()],
       activeId: DEFAULT_SPACE_ID,
     });
-    const a = useSpaces.getState().create({ name: "a", root: "/work/alpha" });
-    const b = useSpaces.getState().create({ name: "b", root: null });
-    const ta = { ...terminal("/work/alpha/sub"), spaceId: a.id };
-    await render([ta], a.id);
+    const project = useSpaces.getState().create({ root: "/work/alpha" });
+    const ta = { ...terminal("/work/alpha/sub"), spaceId: project.id };
+    const td = {
+      ...terminal("/scratch/dir"),
+      id: 2,
+      spaceId: DEFAULT_SPACE_ID,
+    };
+    await render([ta, td], project.id);
     expect(result.explorerRoot).toBe("/work/alpha");
-    await act(async () =>
-      useSpaces.getState().setRootLocked(a.id, false, null),
-    );
-    expect(result.explorerRoot).toBe("/work/alpha/sub");
-    await render([{ ...ta, cwd: "/work/beta" }], a.id);
-    expect(result.explorerRoot).toBe("/work/beta");
+    expect(result.inheritedCwdForNewTab()).toBe("/work/alpha/sub");
+
+    await render([{ ...ta, cwd: "/work/beta" }, td], project.id);
+    expect(result.explorerRoot).toBe("/work/alpha");
     expect(
-      useSpaces.getState().spaces.find((space) => space.id === a.id)?.name,
-    ).toBe("alpha");
-    await act(async () =>
-      useSpaces.getState().setRootLocked(a.id, true, result.rootForSpace(a.id)),
-    );
-    expect(
-      useSpaces.getState().spaces.find((space) => space.id === a.id)?.name,
-    ).toBe("beta");
-    await render([], a.id);
-    expect(result.explorerRoot).toBe("/work/beta");
-    expect(result.inheritedCwdForNewTab()).toBe("/work/beta");
-    await render([ta], b.id);
+      useSpaces.getState().spaces.find((space) => space.id === project.id),
+    ).toMatchObject({ root: "/work/alpha", name: "alpha" });
+
+    await render([td], project.id);
+    expect(result.explorerRoot).toBe("/work/alpha");
+    expect(result.inheritedCwdForNewTab()).toBe("/work/alpha");
+
+    await render([ta, td], DEFAULT_SPACE_ID);
+    expect(result.explorerRoot).toBe("/scratch/dir");
+
+    await render([], DEFAULT_SPACE_ID);
     expect(result.explorerRoot).toBeNull();
     expect(result.inheritedCwdForNewTab()).toBe("/home");
-    expect(
-      useSpaces.getState().spaces.find((space) => space.id === b.id)?.root,
-    ).toBeNull();
-    const tb = { ...terminal("/other/project"), id: 3, spaceId: b.id };
-    await render([ta, tb], b.id);
-    expect(result.explorerRoot).toBe("/other/project");
-    expect(
-      useSpaces.getState().spaces.find((space) => space.id === b.id),
-    ).toMatchObject({ root: "/other/project", name: "project" });
-    await act(async () =>
-      useSpaces.getState().setRootLocked(b.id, false, null),
-    );
-    await render([ta], b.id);
-    expect(result.explorerRoot).toBeNull();
   });
 });

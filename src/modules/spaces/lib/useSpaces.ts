@@ -1,4 +1,4 @@
-/** Space 元数据拥有目录锁定和命名；终端跟随目录不写入持久化根。 */
+/** Space 元数据管理默认跟随与项目绝对路径绑定；终端跟随目录不写入持久化根。 */
 import { create } from "zustand";
 import { pathBasename, normalizePathForIdentity } from "@/lib/utils";
 import { documentPathIdentity } from "@/lib/pathIdentity";
@@ -13,8 +13,8 @@ import {
 } from "./store";
 
 type CreateInput = {
-  name: string;
-  root: string | null;
+  root: string;
+  name?: string;
 };
 
 /** 保留文件系统根的分隔符，消除目录末尾分隔符引起的重复切换。 */
@@ -26,14 +26,51 @@ export function normalizeSpaceRoot(path: string): string {
   );
 }
 
-/** Default 的身份不依赖显示名称或持久化顺序。 */
-export function createDefaultSpace(root: string | null = null): SpaceMeta {
+/** 返回项目 Space 绑定的绝对路径；Default 固定解锁返回 null。 */
+export function projectSpaceRoot(
+  space: Pick<SpaceMeta, "id" | "root"> | undefined,
+): string | null {
+  return space && space.id !== DEFAULT_SPACE_ID ? space.root : null;
+}
+
+/** 创建绑定规范绝对路径的项目 Space 元数据。 */
+export function createProjectSpace(root: string, name?: string): SpaceMeta {
+  const normalized = normalizeSpaceRoot(root);
+  const now = Date.now();
+  return {
+    id: newSpaceId(),
+    name: name ?? pathBasename(normalized),
+    root: normalized,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** 按当前环境路径语义查找已绑定该绝对路径的项目 Space。 */
+export function findSpaceByRoot(
+  spaces: readonly SpaceMeta[],
+  root: string,
+  workspace = currentWorkspaceEnv(),
+): SpaceMeta | null {
+  const identity = documentPathIdentity(workspace, normalizeSpaceRoot(root));
+  return (
+    spaces.find((space) => {
+      const boundRoot = projectSpaceRoot(space);
+      return (
+        boundRoot !== null &&
+        documentPathIdentity(workspace, normalizeSpaceRoot(boundRoot)) ===
+          identity
+      );
+    }) ?? null
+  );
+}
+
+/** Default 固定解锁跟随，不绑定项目根目录。 */
+export function createDefaultSpace(): SpaceMeta {
   return {
     id: DEFAULT_SPACE_ID,
     name: "Default",
-    root,
-    rootLocked: false,
-    autoName: false,
+    root: null,
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
@@ -41,8 +78,13 @@ export function createDefaultSpace(root: string | null = null): SpaceMeta {
 
 export function withDefaultSpace(spaces: SpaceMeta[]): SpaceMeta[] {
   const current = spaces.find((space) => space.id === DEFAULT_SPACE_ID);
+  const defaultSpace = current
+    ? current.root === null
+      ? current
+      : { ...current, root: null }
+    : createDefaultSpace();
   return [
-    current ?? createDefaultSpace(),
+    defaultSpace,
     ...spaces.filter((space) => space.id !== DEFAULT_SPACE_ID),
   ];
 }
@@ -54,12 +96,6 @@ type State = {
   hydrate: (spaces: SpaceMeta[], activeId: string | null) => void;
   create: (input: CreateInput) => SpaceMeta;
   rename: (id: string, name: string) => void;
-  setRoot: (id: string, root: string) => void;
-  setRootLocked: (
-    id: string,
-    locked: boolean,
-    currentRoot: string | null,
-  ) => void;
   setColor: (id: string, color: number | undefined) => void;
   reorder: (orderedIds: string[]) => void;
   remove: (id: string) => string | null;
@@ -75,16 +111,10 @@ export const useSpaces = create<State>((set, get) => ({
   },
 
   create: (input) => {
-    const now = Date.now();
-    const meta: SpaceMeta = {
-      id: newSpaceId(),
-      name: input.root ? pathBasename(input.root) : input.name,
-      root: input.root ? normalizeSpaceRoot(input.root) : null,
-      rootLocked: true,
-      autoName: true,
-      createdAt: now,
-      updatedAt: now,
-    };
+    const normalizedRoot = normalizeSpaceRoot(input.root);
+    const existing = findSpaceByRoot(get().spaces, normalizedRoot);
+    if (existing) return existing;
+    const meta = createProjectSpace(normalizedRoot, input.name);
     const spaces = [...get().spaces, meta];
     set({ spaces });
     void saveSpacesList(spaces);
@@ -94,44 +124,7 @@ export const useSpaces = create<State>((set, get) => ({
   rename: (id, name) => {
     if (id === DEFAULT_SPACE_ID) return;
     const spaces = get().spaces.map((s) =>
-      s.id === id ? { ...s, name, autoName: false, updatedAt: Date.now() } : s,
-    );
-    set({ spaces });
-    void saveSpacesList(spaces);
-  },
-
-  setRoot: (id, root) => get().setRootLocked(id, true, root),
-
-  setRootLocked: (id, locked, currentRoot) => {
-    const current = get().spaces.find((space) => space.id === id);
-    if (!current) return;
-    const root = locked
-      ? currentRoot
-        ? normalizeSpaceRoot(currentRoot)
-        : null
-      : current.root;
-    const changed =
-      root === null || current.root === null
-        ? root !== current.root
-        : documentPathIdentity(currentWorkspaceEnv(), root) !==
-          documentPathIdentity(
-            currentWorkspaceEnv(),
-            normalizeSpaceRoot(current.root),
-          );
-    if (!changed && current.rootLocked === locked) return;
-    const spaces = get().spaces.map((space) =>
-      space.id === id
-        ? {
-            ...space,
-            root: changed ? root : space.root,
-            rootLocked: locked,
-            name:
-              changed && root && space.autoName && id !== DEFAULT_SPACE_ID
-                ? pathBasename(root)
-                : space.name,
-            updatedAt: Date.now(),
-          }
-        : space,
+      s.id === id ? { ...s, name, updatedAt: Date.now() } : s,
     );
     set({ spaces });
     void saveSpacesList(spaces);

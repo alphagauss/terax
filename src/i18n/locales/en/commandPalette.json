@@ -14,7 +14,7 @@
     "theme.pick": "Change theme...",
     "shortcuts.open": "Keyboard shortcuts",
     "spaces.overview": "Spaces: Overview",
-    "spaces.new": "New Space",
+    "spaces.openFolder": "Spaces: Open folder",
     "tab.new": "New terminal",
     "tab.newBlock": "New block terminal",
     "tab.newPrivate": "New private terminal",

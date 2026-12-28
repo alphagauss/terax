@@ -10,6 +10,7 @@ import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import DashboardSquare01Icon from "@hugeicons/core-free-icons/DashboardSquare01Icon";
 import FileEditIcon from "@hugeicons/core-free-icons/FileEditIcon";
 import FileSearchIcon from "@hugeicons/core-free-icons/FileSearchIcon";
+import FolderOpenIcon from "@hugeicons/core-free-icons/FolderOpenIcon";
 import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
 import IncognitoIcon from "@hugeicons/core-free-icons/IncognitoIcon";
 import KeyboardIcon from "@hugeicons/core-free-icons/KeyboardIcon";
@@ -70,7 +71,7 @@ export type CommandPaletteActionContext = {
   spaces: { id: string; name: string }[];
   activeSpaceId: string | null;
   openSpacesOverview: () => void;
-  newSpace: () => void;
+  openSpaceFolder: () => void;
   switchSpace: (id: string) => void;
 };
 
@@ -147,12 +148,20 @@ export function createCommandItems(
       run: ctx.openSpacesOverview,
     },
     {
-      id: "spaces.new",
-      title: t("cmd.spaces.new"),
+      id: "spaces.openFolder",
+      title: t("cmd.spaces.openFolder"),
       group: "Spaces",
-      keywords: ["space", "session", "workspace", "group", "create"],
-      icon: DashboardSquare01Icon,
-      run: ctx.newSpace,
+      keywords: [
+        "space",
+        "folder",
+        "project",
+        "directory",
+        "open",
+        "workspace",
+      ],
+      icon: FolderOpenIcon,
+      shortcutId: "folder.open",
+      run: ctx.openSpaceFolder,
     },
     ...ctx.spaces.map((sp) => ({
       id: `spaces.switch.${sp.id}`,

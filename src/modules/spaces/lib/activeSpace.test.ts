@@ -11,9 +11,7 @@ function space(over: Partial<SpaceMeta>): SpaceMeta {
   return {
     id: "s1",
     name: "Space",
-    root: null,
-    rootLocked: false,
-    autoName: false,
+    root: "/project",
     createdAt: 0,
     updatedAt: 0,
     ...over,

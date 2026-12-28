@@ -156,8 +156,7 @@ type Props = {
   rootPending?: "connection" | "loading";
   active?: boolean;
   onOpenFolder?: () => void;
-  openFolderLabel?: string;
-  onOpenInNewSpace?: (path: string) => void;
+  onOpenInSpace?: (path: string) => void;
   onOpenHome?: () => void;
   onOpenPath?: (path: string) => void;
   onReconnect?: () => void;
@@ -432,8 +431,7 @@ export const FileExplorer = memo(
       rootPending,
       active: requestedActive,
       onOpenFolder,
-      openFolderLabel,
-      onOpenInNewSpace,
+      onOpenInSpace,
       onOpenHome,
       onOpenPath,
       onReconnect,
@@ -886,7 +884,7 @@ export const FileExplorer = memo(
               onClick={onOpenFolder}
             >
               <HugeiconsIcon icon={FolderOpenIcon} size={13} strokeWidth={2} />
-              {openFolderLabel ?? t("openFolder")}
+              {t("openFolder")}
             </Button>
           ) : null}
           {onOpenHome ? (
@@ -909,9 +907,7 @@ export const FileExplorer = memo(
                 if (path) onOpenPath(path);
               }}
             >
-              <h3 className="text-xs text-muted-foreground">
-                {openFolderLabel ?? t("openPath")}
-              </h3>
+              <h3 className="text-xs text-muted-foreground">{t("openPath")}</h3>
               <div className="flex gap-1.5">
                 <DirectoryPathInput
                   value={emptyPath}
@@ -920,12 +916,12 @@ export const FileExplorer = memo(
                   aria-label={t("pathPlaceholder")}
                   className="h-7 min-w-0 flex-1"
                 />
-                <Hint content={openFolderLabel ?? t("openPath")}>
+                <Hint content={t("openPath")}>
                   <Button
                     type="submit"
                     variant="outline"
                     size="icon-sm"
-                    aria-label={openFolderLabel ?? t("openPath")}
+                    aria-label={t("openPath")}
                   >
                     <HugeiconsIcon
                       icon={FolderAddIcon}
@@ -1298,12 +1294,12 @@ export const FileExplorer = memo(
 
                         <div className="ml-0.5 flex shrink-0 items-center gap-0 [&>button]:w-5">
                           {onOpenFolder ? (
-                            <Hint content={openFolderLabel ?? t("openFolder")}>
+                            <Hint content={t("openFolder")}>
                               <Button
                                 variant="ghost"
                                 size="icon-xs"
                                 onClick={onOpenFolder}
-                                aria-label={openFolderLabel ?? t("openFolder")}
+                                aria-label={t("openFolder")}
                               >
                                 <HugeiconsIcon
                                   icon={FolderOpenIcon}
@@ -1525,7 +1521,7 @@ export const FileExplorer = memo(
             {menuTarget ? (
               <>
                 <FileActionItems
-                  onOpenDirectory={onOpenInNewSpace}
+                  onOpenDirectory={onOpenInSpace}
                   target={menuTarget}
                   onCopyRelativePath={() =>
                     void copyToClipboard(
@@ -1674,7 +1670,7 @@ export const FileExplorer = memo(
             ) : (
               <>
                 <FileActionItems
-                  onOpenDirectory={onOpenInNewSpace}
+                  onOpenDirectory={onOpenInSpace}
                   target={{ path: rootPath, isDir: true }}
                   onOpenTerminal={onRevealInTerminal}
                   onOpen={(path) => onOpenFile(path, false)}

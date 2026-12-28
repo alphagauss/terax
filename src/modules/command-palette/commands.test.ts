@@ -42,7 +42,7 @@ function context(): CommandPaletteActionContext {
     spaces: [],
     activeSpaceId: null,
     openSpacesOverview: noop,
-    newSpace: noop,
+    openSpaceFolder: noop,
     switchSpace: noop,
   };
 }
@@ -129,5 +129,19 @@ describe("command palette commands", () => {
     expect(item?.shortcutId).toBe("workspaceSearch.focus");
     item?.run();
     expect(ctx.openWorkspaceSearch).toHaveBeenCalledOnce();
+  });
+
+  it("提供打开文件夹 Space 命令并连接快捷键", () => {
+    const ctx = context();
+    const items = createCommandItems(ctx);
+    expect(items.some((candidate) => candidate.id === "spaces.new")).toBe(
+      false,
+    );
+    const openFolder = items.find(
+      (candidate) => candidate.id === "spaces.openFolder",
+    );
+    expect(openFolder?.shortcutId).toBe("folder.open");
+    openFolder?.run();
+    expect(ctx.openSpaceFolder).toHaveBeenCalledOnce();
   });
 });

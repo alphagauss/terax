@@ -506,12 +506,8 @@ export default function App() {
 
   useThemeFileEditing({ tabsRef, openFileTab });
 
-  const {
-    explorerRoot,
-    inheritedCwdForNewTab,
-    cwdForNewTabInSpace,
-    rootForSpace,
-  } = useWorkspaceCwd(workbenchState, activeSpaceId, home);
+  const { explorerRoot, inheritedCwdForNewTab, cwdForNewTabInSpace } =
+    useWorkspaceCwd(workbenchState, activeSpaceId, home);
   const directories = useSpaceDirectories(createSpace, ensureWorkspaceReady);
   const updatePythonRunTitle = useCallback(
     (tabId: number, title: string) => updateTab(tabId, { title }),
@@ -825,21 +821,17 @@ export default function App() {
     setNewEditorOpen(true);
   }, [ensureWorkspaceReady]);
 
-  /** 目录选择绑定发起操作时的 Space；Default 的选择始终创建项目 Space。 */
-  const openFolder = useCallback(
-    () => directories.chooseDirectory(activeSpaceId),
-    [directories.chooseDirectory, activeSpaceId],
-  );
+  /** 所有目录打开入口统一按绝对路径复用已有项目 Space，未命中时新建。 */
+  const openFolder = directories.chooseDirectory;
 
   const openEnvironmentHome = useCallback(async () => {
-    const target = activeSpaceId;
     const readyHome = await ensureWorkspaceReady();
-    if (readyHome) await directories.openDirectory(readyHome, target);
-  }, [activeSpaceId, ensureWorkspaceReady, directories.openDirectory]);
+    if (readyHome) await directories.openDirectory(readyHome);
+  }, [ensureWorkspaceReady, directories.openDirectory]);
 
   const openEnvironmentPath = useCallback(
-    (path: string) => directories.openDirectory(path, activeSpaceId),
-    [activeSpaceId, directories.openDirectory],
+    (path: string) => directories.openDirectory(path),
+    [directories.openDirectory],
   );
 
   const openNewPrivateTab = useCallback(
@@ -1383,8 +1375,6 @@ export default function App() {
 
   const activeCwd = activeTerminalCwd;
 
-  const handleNewSpace = directories.createSpace;
-
   const deleteSpace = useCallback(
     (id: string) => {
       if (id === DEFAULT_SPACE_ID) return;
@@ -1489,19 +1479,9 @@ export default function App() {
       checkingAllTabs={checkingAllTabs}
       confirmingCloseAllTabs={pendingCloseAllTabs !== null}
       onCloseAllTabs={handleCloseAllTabs}
-      onNewSpace={() => void handleNewSpace()}
-      onNewSpaceFromDirectory={() => {
+      onOpenFolder={() => {
         setSwitcherOpen(false);
-        void directories.chooseDirectory(null);
-      }}
-      onToggleRootLock={(id) => {
-        const space = useSpaces
-          .getState()
-          .spaces.find((item) => item.id === id);
-        if (space)
-          useSpaces
-            .getState()
-            .setRootLocked(id, !space.rootLocked, rootForSpace(id));
+        void directories.chooseDirectory();
       }}
       onDeleteSpace={handleDeleteSpace}
       onNewTabInSpace={handleNewTabInSpace}
@@ -1553,7 +1533,7 @@ export default function App() {
               ),
             activeSpaceId,
             openSpacesOverview: () => setSwitcherOpen(true),
-            newSpace: () => void handleNewSpace(),
+            openSpaceFolder: () => void openFolder(),
             switchSpace: (id) => useSpaces.getState().setActive(id),
           })
         : [],
@@ -1584,7 +1564,7 @@ export default function App() {
       toggleAiPanel,
       askFromSelection,
       activeSpaceId,
-      handleNewSpace,
+      openFolder,
     ],
   );
 
@@ -1753,7 +1733,7 @@ export default function App() {
         else openContentHit(path, line, undefined, { temporary: true });
       },
       onFileReferenceOpenDirectory: async (path) => {
-        await directories.openDirectory(path, null);
+        await directories.openDirectory(path);
       },
       onEditorDirtyChange: handleEditorDirty,
       onEditorCloseTab: requestEditorClose,
@@ -1843,13 +1823,8 @@ export default function App() {
               : undefined
           }
           onOpenFolder={openFolder}
-          openFolderLabel={t(
-            activeSpaceId === DEFAULT_SPACE_ID
-              ? "spaces:newFromDirectory"
-              : "spaces:changeDirectory",
-          )}
-          onOpenInNewSpace={(path) => {
-            void directories.openDirectory(path, null);
+          onOpenInSpace={(path) => {
+            void directories.openDirectory(path);
           }}
           onOpenHome={
             workspaceEnv.kind === "local" ? undefined : openEnvironmentHome
@@ -1967,12 +1942,7 @@ export default function App() {
         <EditorContextMenu />
         {directories.request && (
           <SpaceDirectoryDialog
-            title={t(
-              directories.request.spaceId &&
-                directories.request.spaceId !== DEFAULT_SPACE_ID
-                ? "spaces:changeDirectory"
-                : "spaces:newFromDirectory",
-            )}
+            title={t("spaces:openFolder")}
             onClose={directories.closeDialog}
             onSubmit={directories.submitDialog}
           />

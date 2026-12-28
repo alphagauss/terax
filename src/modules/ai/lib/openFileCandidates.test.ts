@@ -18,9 +18,7 @@ function space(id: string, name: string): SpaceMeta {
   return {
     id,
     name,
-    root: null,
-    rootLocked: false,
-    autoName: false,
+    root: id === "default" ? null : `/${id}`,
     createdAt: 0,
     updatedAt: 0,
   };

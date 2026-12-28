@@ -27,7 +27,7 @@ describe("shared file menu capabilities", () => {
           onOpenDirectory={vi.fn()}
         />,
       );
-      expect(html).toMatch(/^<button[^>]*>spaces:openInNewSpace<\/button>/);
+      expect(html).toMatch(/^<button[^>]*>spaces:openInSpace<\/button>/);
       expect(html).not.toContain("fileActions.openDirectory");
     },
   );
@@ -65,7 +65,7 @@ describe("shared file menu capabilities", () => {
         const menu = document.createElement("div");
         menu.innerHTML = html;
         expect(Array.from(menu.children, (item) => item.textContent)).toEqual([
-          isDir ? "spaces:openInNewSpace" : "fileActions.open",
+          isDir ? "spaces:openInSpace" : "fileActions.open",
           ...(kind === "local" && !isDir ? ["fileActions.openWith"] : []),
           ...(kind === "local" ? ["fileActions.reveal"] : []),
           ...(isDir ? ["explorer:menu.openInTerminal"] : []),

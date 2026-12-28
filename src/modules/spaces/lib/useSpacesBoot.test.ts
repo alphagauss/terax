@@ -23,8 +23,6 @@ function loaded(
             id: "default",
             name: "Default",
             root: null,
-            rootLocked: false,
-            autoName: false,
             createdAt: 0,
             updatedAt: 0,
           },
@@ -42,33 +40,52 @@ const terminalWorkbench: SerializedWorkbenchNode = {
 };
 
 describe("prepareWorkspaceBoot", () => {
-  it("prepares a locked remote root without restoring or creating a terminal", async () => {
-    const state = loaded(null);
-    state.spaces[0].root = "/project";
-    state.spaces[0].rootLocked = true;
+  it("prepares a bound remote project root without restoring or creating a terminal, while empty Default stays idle", async () => {
+    const projectState: LoadedSpaces = {
+      spaces: [
+        {
+          id: "default",
+          name: "Default",
+          root: null,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+        {
+          id: "project",
+          name: "project",
+          root: "/project",
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ],
+      activeId: "project",
+      states: new Map([["project", { version: 2, workbench: null }]]),
+    };
     const ready = vi.fn(async () => "/home");
     expect(
       await prepareWorkspaceBoot(
         { kind: "ssh", profileId: "server" },
         null,
         ready,
-        async () => state,
+        async () => projectState,
       ),
-    ).toBe(state);
+    ).toBe(projectState);
     expect(ready).toHaveBeenCalledOnce();
-    expect(foregroundIntentForLoadedSpaces(state)).toEqual({
+    expect(foregroundIntentForLoadedSpaces(projectState)).toEqual({
       kind: "explorer",
     });
-    state.spaces[0].rootLocked = false;
+    const defaultOnly = loaded(null);
     ready.mockClear();
     await prepareWorkspaceBoot(
       { kind: "ssh", profileId: "server" },
       null,
       ready,
-      async () => state,
+      async () => defaultOnly,
     );
     expect(ready).not.toHaveBeenCalled();
-    expect(foregroundIntentForLoadedSpaces(state)).toEqual({ kind: "none" });
+    expect(foregroundIntentForLoadedSpaces(defaultOnly)).toEqual({
+      kind: "none",
+    });
   });
   it("restores an empty remote Workspace without waiting for its environment", async () => {
     const order: string[] = [];

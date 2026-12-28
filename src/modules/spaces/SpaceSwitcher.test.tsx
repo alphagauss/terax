@@ -17,9 +17,7 @@ it("keeps all Spaces collapsed across reopening until manually expanded", async 
       {
         id: "project",
         name: "Project",
-        root: null,
-        rootLocked: false,
-        autoName: false,
+        root: "/work/project",
         createdAt: 0,
         updatedAt: 0,
       },
@@ -42,9 +40,7 @@ it("keeps all Spaces collapsed across reopening until manually expanded", async 
           checkingAllTabs={false}
           confirmingCloseAllTabs={false}
           onCloseAllTabs={onCloseAllTabs}
-          onNewSpace={vi.fn()}
-          onNewSpaceFromDirectory={vi.fn()}
-          onToggleRootLock={vi.fn()}
+          onOpenFolder={vi.fn()}
           onDeleteSpace={vi.fn()}
           onNewTabInSpace={vi.fn()}
           onJumpTab={vi.fn()}
@@ -69,6 +65,12 @@ it("keeps all Spaces collapsed across reopening until manually expanded", async 
       'button[aria-label="Collapse all Spaces"]',
     );
     expect(collapseAll?.nextElementSibling).toBe(bulkButton);
+    expect(document.querySelector("button[aria-pressed]")).toBeNull();
+    const footerButtons = document.querySelectorAll<HTMLButtonElement>(
+      '[data-space-position="footer"] button',
+    );
+    expect(footerButtons).toHaveLength(1);
+    expect(footerButtons[0]?.textContent).toBe("Open folder");
 
     const toggles = () =>
       Array.from(

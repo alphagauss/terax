@@ -1,5 +1,10 @@
-/** 按 Space 解析目录跟随，锁定根不干预终端 cwd 和已有运行实例。 */
-import type { Tab, TerminalTab, WorkbenchState } from "@/modules/workbench";
+/** 按 Space 解析目录跟随：Default 固定跟随活跃工作页，其他 Space 固定绑定项目根。 */
+import {
+  DEFAULT_SPACE_ID,
+  type Tab,
+  type TerminalTab,
+  type WorkbenchState,
+} from "@/modules/workbench/types";
 import { useSpaces } from "@/modules/spaces/lib/useSpaces";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
@@ -7,7 +12,6 @@ type Result = {
   explorerRoot: string | null;
   inheritedCwdForNewTab: () => string | undefined;
   cwdForNewTabInSpace: (spaceId: string) => string | undefined;
-  rootForSpace: (spaceId: string) => string | null;
 };
 
 export function resolveExplorerRoot(
@@ -50,14 +54,12 @@ export function useWorkspaceCwd(
         const activeTab = tabId != null ? workbench.tabs[tabId] : undefined;
         const tabs = tabsBySpace.get(space.id) ?? [];
         const last = lastTerminalCwds.current.get(space.id) ?? null;
-        const explicitRoot = tabs.length
-          ? resolveExplorerRoot(activeTab, tabs, last, null)
-          : null;
-        const root = space.rootLocked
-          ? (space.root ?? explicitRoot)
-          : tabs.length
-            ? resolveExplorerRoot(activeTab, tabs, last, home)
-            : null;
+        const root =
+          space.id !== DEFAULT_SPACE_ID
+            ? space.root
+            : tabs.length
+              ? resolveExplorerRoot(activeTab, tabs, last, home)
+              : null;
         const newTabCwd =
           activeTab?.kind === "terminal" && activeTab.cwd
             ? activeTab.cwd
@@ -71,7 +73,7 @@ export function useWorkspaceCwd(
               undefined);
         return [
           space.id,
-          { activeTab, explicitRoot, root, newTabCwd, empty: !tabs.length },
+          { activeTab, root, newTabCwd, empty: !tabs.length },
         ] as const;
       }),
     );
@@ -88,17 +90,9 @@ export function useWorkspaceCwd(
       if (context.activeTab?.kind === "terminal" && context.activeTab.cwd) {
         lastTerminalCwds.current.set(space.id, context.activeTab.cwd);
       }
-      // 首次绑定只接受工作页明确提供的目录，不捕获 Home 展示回退。
-      if (space.rootLocked && !space.root && context.explicitRoot) {
-        useSpaces.getState().setRoot(space.id, context.explicitRoot);
-      }
     }
   }, [contexts, spaces]);
 
-  const rootForSpace = useCallback(
-    (id: string) => contexts.get(id)?.root ?? null,
-    [contexts],
-  );
   const cwdForNewTabInSpace = useCallback(
     (id: string) => contexts.get(id)?.newTabCwd,
     [contexts],
@@ -109,9 +103,10 @@ export function useWorkspaceCwd(
     [activeSpaceId, cwdForNewTabInSpace, home],
   );
   return {
-    explorerRoot: activeSpaceId ? rootForSpace(activeSpaceId) : null,
+    explorerRoot: activeSpaceId
+      ? (contexts.get(activeSpaceId)?.root ?? null)
+      : null,
     inheritedCwdForNewTab,
     cwdForNewTabInSpace,
-    rootForSpace,
   };
 }
