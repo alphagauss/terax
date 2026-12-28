@@ -27,7 +27,10 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { SPLIT_DIFF_THEME } from "./lib/diffTheme";
+import {
+  scrollSplitDiffToFirstChange,
+  SPLIT_DIFF_THEME,
+} from "./lib/diffTheme";
 import {
   buildSharedExtensions,
   DEFAULT_INDENT,
@@ -263,6 +266,7 @@ export const SplitDiffView = forwardRef<FindHandle, SplitDiffViewProps>(
         rightBinding.syncSize();
       };
       scheduleRail();
+      const cancelInitialScroll = scrollSplitDiffToFirstChange(view);
 
       if (!language) {
         void resolveLanguage(path)
@@ -280,6 +284,7 @@ export const SplitDiffView = forwardRef<FindHandle, SplitDiffViewProps>(
 
       return () => {
         cancelled = true;
+        cancelInitialScroll();
         cancelAnimationFrame(railFrame);
         widthObserver.disconnect();
         railObserver.disconnect();

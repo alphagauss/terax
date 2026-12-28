@@ -62,6 +62,15 @@ const lightTeraxDefaultVariant: CompleteThemeVariant = {
     editorGitModified: "#2472c8",
     editorGitAdded: "#0dbc79",
     editorGitDeleted: "#cd3131",
+    diffInsertedLineBackground:
+      lightModernVariant.colors.diffInsertedLineBackground,
+    diffInsertedTextBackground:
+      lightModernVariant.colors.diffInsertedTextBackground,
+    diffRemovedLineBackground:
+      lightModernVariant.colors.diffRemovedLineBackground,
+    diffRemovedTextBackground:
+      lightModernVariant.colors.diffRemovedTextBackground,
+    diffDiagonalFill: lightModernVariant.colors.diffDiagonalFill,
     chart1: "oklch(0.872 0.007 219.6)",
     chart2: "oklch(0.56 0.021 213.5)",
     chart3: "oklch(0.45 0.017 213.2)",
@@ -158,6 +167,15 @@ const darkTeraxDefaultVariant: CompleteThemeVariant = {
     editorGitModified: "#0451a5",
     editorGitAdded: "#107c10",
     editorGitDeleted: "#cd3131",
+    diffInsertedLineBackground:
+      darkModernVariant.colors.diffInsertedLineBackground,
+    diffInsertedTextBackground:
+      darkModernVariant.colors.diffInsertedTextBackground,
+    diffRemovedLineBackground:
+      darkModernVariant.colors.diffRemovedLineBackground,
+    diffRemovedTextBackground:
+      darkModernVariant.colors.diffRemovedTextBackground,
+    diffDiagonalFill: darkModernVariant.colors.diffDiagonalFill,
     chart1: "oklch(0.872 0.007 219.6)",
     chart2: "oklch(0.56 0.021 213.5)",
     chart3: "oklch(0.45 0.017 213.2)",

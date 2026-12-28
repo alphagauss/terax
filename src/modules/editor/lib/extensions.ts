@@ -11,7 +11,13 @@ import { indentUnit } from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
 import { search } from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
-import { drawSelection, EditorView, ViewPlugin } from "@codemirror/view";
+import {
+  drawSelection,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  ViewPlugin,
+} from "@codemirror/view";
 import { chromeTheme } from "./chromeTheme";
 import { createEditorFindPanel } from "./find/editorFindPanel";
 import { indentGuides } from "./indentGuides";
@@ -22,11 +28,24 @@ export const READONLY_EXTENSIONS: Extension[] = [
   EditorState.readOnly.of(true),
   EditorView.editable.of(false),
 ];
-/** 让只读 Diff 保留可聚焦的静态光标，以承接当前视图的查找快捷键。 */
+/** 让只读 Diff 保留可聚焦的静态光标，并在聚焦时对齐普通编辑器的当前行与行号高亮。 */
 export const FOCUSABLE_READONLY_EXTENSIONS: Extension[] = [
   ...READONLY_EXTENSIONS,
   EditorView.contentAttributes.of({ tabindex: "0" }),
   drawSelection({ cursorBlinkRate: 0 }),
+  highlightActiveLine(),
+  highlightActiveLineGutter(),
+  EditorView.theme({
+    "&:not(.cm-focused) .cm-activeLine": {
+      backgroundColor: "transparent",
+      boxShadow: "none",
+    },
+    "&:not(.cm-focused) .cm-activeLineGutter": {
+      backgroundColor: "transparent",
+      boxShadow: "none",
+      color: "inherit",
+    },
+  }),
 ];
 export const readOnlyCompartment = new Compartment();
 export const wrapCompartment = new Compartment();

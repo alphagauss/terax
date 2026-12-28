@@ -462,7 +462,7 @@ describe("WorkingGitDiffPane", () => {
   );
 
   it.each(["split", "inline"] as const)(
-    "shows original line numbers and body highlighting without change gutters in %s mode",
+    "renders whole-file additions and deletions cleanly without full-page diff highlights in %s mode",
     async (mode) => {
       vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
       mocks.realEditor = true;
@@ -486,7 +486,6 @@ describe("WorkingGitDiffPane", () => {
         );
       });
       const editor = container.querySelector<HTMLElement>(".cm-editor");
-      expect(editor?.classList.contains("cm-merge-a")).toBe(true);
       expect(
         [
           ...container.querySelectorAll<HTMLElement>(
@@ -496,9 +495,9 @@ describe("WorkingGitDiffPane", () => {
           .filter((element) => element.style.visibility !== "hidden")
           .map((element) => element.textContent),
       ).toEqual(["1", "2", "3", "4"]);
-      expect(container.querySelectorAll(".cm-changedLine")).toHaveLength(4);
+      expect(container.querySelectorAll(".cm-changedLine")).toHaveLength(0);
       expect(container.querySelector(".cm-changeGutter")).toBeNull();
-      expect(container.querySelectorAll(".cm-changedText")).toHaveLength(2);
+      expect(container.querySelectorAll(".cm-changedText")).toHaveLength(0);
       expect(container.querySelector('[data-testid="split-diff"]')).toBeNull();
 
       if (!editor) throw new Error("missing editor");
@@ -519,6 +518,7 @@ describe("WorkingGitDiffPane", () => {
       );
       expect(container.querySelector(".cm-editor")).toBe(editor);
       expect(container.querySelector(".cm-changeGutter")).toBeNull();
+      expect(container.querySelectorAll(".cm-changedLine")).toHaveLength(0);
       expect(
         container.querySelector(".cm-changeOverview-deleted"),
       ).not.toBeNull();
@@ -533,8 +533,8 @@ describe("WorkingGitDiffPane", () => {
       await vi.waitFor(() =>
         expect(view.state.doc.toString()).toBe("restored\nfile"),
       );
-      expect(editor.classList.contains("cm-merge-a")).toBe(false);
-      expect(editor.classList.contains("cm-merge-b")).toBe(true);
+      expect(container.querySelectorAll(".cm-changedLine")).toHaveLength(0);
+      expect(container.querySelectorAll(".cm-changedText")).toHaveLength(0);
       expect(container.querySelectorAll(".cm-changeOverview")).toHaveLength(1);
       expect(container.querySelector(".cm-changeOverview-deleted")).toBeNull();
       expect(

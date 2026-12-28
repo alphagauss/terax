@@ -7,6 +7,7 @@ import {
   drawSelection,
   EditorView,
   getDrawSelectionConfig,
+  lineNumbers,
 } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
 import { FOCUSABLE_READONLY_EXTENSIONS } from "./extensions";
@@ -26,7 +27,11 @@ describe("focusable readonly editor", () => {
     view = new EditorView({
       doc: "before\nafter",
       parent,
-      extensions: [drawSelection(), ...FOCUSABLE_READONLY_EXTENSIONS],
+      extensions: [
+        lineNumbers(),
+        drawSelection(),
+        ...FOCUSABLE_READONLY_EXTENSIONS,
+      ],
     });
 
     expect(view.state.facet(EditorState.readOnly)).toBe(true);
@@ -36,5 +41,7 @@ describe("focusable readonly editor", () => {
 
     view.focus();
     expect(view.hasFocus).toBe(true);
+    expect(parent.querySelector(".cm-activeLine")?.textContent).toBe("before");
+    expect(parent.querySelector(".cm-activeLineGutter")?.textContent).toBe("1");
   });
 });

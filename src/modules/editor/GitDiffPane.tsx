@@ -25,9 +25,12 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { deletedFileDiff } from "./lib/deletedFileDiff";
+import { addedFileDiff, deletedFileDiff } from "./lib/deletedFileDiff";
 import { unifiedDiffLineNumbers } from "./lib/unifiedDiffLineNumbers";
-import { UNIFIED_DIFF_THEME } from "./lib/diffTheme";
+import {
+  scrollUnifiedDiffToFirstChange,
+  UNIFIED_DIFF_THEME,
+} from "./lib/diffTheme";
 import {
   buildSharedExtensions,
   DEFAULT_INDENT,
@@ -239,6 +242,7 @@ const DiffContent = forwardRef<FindHandle, { path: string; state: LoadState }>(
     const modifiedContent = loaded?.modifiedContent ?? "";
     const fallbackPatch = loaded?.fallbackPatch ?? "";
     const editorRef = useRef<EditorView | null>(null);
+    const cancelInitialScrollRef = useRef<(() => void) | null>(null);
     const splitRef = useRef<FindHandle>(null);
     const useFallback =
       (loaded?.isBinary ?? false) ||
@@ -286,6 +290,8 @@ const DiffContent = forwardRef<FindHandle, { path: string; state: LoadState }>(
     );
     const isDeletion =
       originalContent.length > 0 && modifiedContent.length === 0;
+    const isAddition =
+      originalContent.length === 0 && modifiedContent.length > 0;
     const effectiveDiffViewMode =
       loaded &&
       diffViewMode === "split" &&
@@ -304,22 +310,25 @@ const DiffContent = forwardRef<FindHandle, { path: string; state: LoadState }>(
               wrapCompartment.of([]),
               ...(isDeletion
                 ? [deletedFileDiff]
-                : [
-                    unifiedMergeView({
-                      original: originalContent,
-                      diffConfig: GIT_DIFF_CONFIG,
-                      mergeControls: false,
-                      highlightChanges: true,
-                      gutter: false,
-                      syntaxHighlightDeletions: true,
-                    }),
-                    gitChangeOverview,
-                    unifiedDiffLineNumbers,
-                    UNIFIED_DIFF_THEME,
-                  ]),
+                : isAddition
+                  ? [addedFileDiff]
+                  : [
+                      unifiedMergeView({
+                        original: originalContent,
+                        diffConfig: GIT_DIFF_CONFIG,
+                        mergeControls: false,
+                        highlightChanges: true,
+                        gutter: false,
+                        syntaxHighlightDeletions: true,
+                      }),
+                      gitChangeOverview,
+                      unifiedDiffLineNumbers,
+                      UNIFIED_DIFF_THEME,
+                    ]),
             ],
       [
         effectiveDiffViewMode,
+        isAddition,
         isDeletion,
         loaded?.langExt,
         originalContent,
@@ -347,12 +356,25 @@ const DiffContent = forwardRef<FindHandle, { path: string; state: LoadState }>(
       reconfigureWordWrap(view, wordWrap);
     }, [effectiveDiffViewMode, useFallback, wordWrap]);
 
+    useEffect(
+      () => () => {
+        cancelInitialScrollRef.current?.();
+        cancelInitialScrollRef.current = null;
+      },
+      [],
+    );
+
     const registerEditor = useCallback(
       (view: EditorView) => {
         editorRef.current = view;
         reconfigureWordWrap(view, wordWrap);
+        cancelInitialScrollRef.current?.();
+        cancelInitialScrollRef.current =
+          isDeletion || isAddition || useFallback
+            ? null
+            : scrollUnifiedDiffToFirstChange(view);
       },
-      [wordWrap],
+      [isAddition, isDeletion, useFallback, wordWrap],
     );
 
     useImperativeHandle(ref, () => ({

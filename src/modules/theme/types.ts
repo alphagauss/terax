@@ -40,6 +40,11 @@ export type ThemeColors = Partial<{
   editorGitModified: string;
   editorGitAdded: string;
   editorGitDeleted: string;
+  diffInsertedLineBackground: string;
+  diffInsertedTextBackground: string;
+  diffRemovedLineBackground: string;
+  diffRemovedTextBackground: string;
+  diffDiagonalFill: string;
   chart1: string;
   chart2: string;
   chart3: string;

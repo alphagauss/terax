@@ -1,7 +1,10 @@
 /** 审批、轮末预览与整轮页面共用的只读 Diff，内容只来自不可变快照。 */
 
 import { unifiedDiffLineNumbers } from "@/modules/editor/lib/unifiedDiffLineNumbers";
-import { UNIFIED_DIFF_THEME } from "@/modules/editor/lib/diffTheme";
+import {
+  scrollUnifiedDiffToFirstChange,
+  UNIFIED_DIFF_THEME,
+} from "@/modules/editor/lib/diffTheme";
 import {
   buildSharedExtensions,
   DEFAULT_INDENT,
@@ -50,6 +53,14 @@ export const ReadonlyDiff = forwardRef<
 ) {
   const theme = useEditorThemeExt();
   const editorRef = useRef<EditorView | null>(null);
+  const cancelInitialScrollRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      cancelInitialScrollRef.current?.();
+      cancelInitialScrollRef.current = null;
+    },
+    [],
+  );
   const [language, setLanguage] = useState<{
     path: string;
     ext: Extension | null;
@@ -65,22 +76,29 @@ export const ReadonlyDiff = forwardRef<
       active = false;
     };
   }, [path, lang]);
+  const isWholeFileDeletion = before.length > 0 && after.length === 0;
+  const isWholeFileChange =
+    isWholeFileDeletion || (before.length === 0 && after.length > 0);
   const extensions = useMemo(
     () => [
       ...SHARED_EXT,
       DEFAULT_INDENT,
       languageCompartment.of(lang ?? []),
       ...(focusable ? FOCUSABLE_READONLY_EXTENSIONS : READONLY_EXTENSIONS),
-      unifiedMergeView({
-        original: before,
-        mergeControls: false,
-        highlightChanges: true,
-        gutter: false,
-        syntaxHighlightDeletions: true,
-        collapseUnchanged: { margin: 3, minSize: 6 },
-      }),
-      unifiedDiffLineNumbers,
-      UNIFIED_DIFF_THEME,
+      ...(isWholeFileChange
+        ? []
+        : [
+            unifiedMergeView({
+              original: before,
+              mergeControls: false,
+              highlightChanges: true,
+              gutter: false,
+              syntaxHighlightDeletions: true,
+              collapseUnchanged: { margin: 3, minSize: 6 },
+            }),
+            unifiedDiffLineNumbers,
+            UNIFIED_DIFF_THEME,
+          ]),
       ...(preview
         ? [
             PREVIEW_THEME,
@@ -95,7 +113,7 @@ export const ReadonlyDiff = forwardRef<
           ]
         : []),
     ],
-    [before, focusable, lang, preview],
+    [before, focusable, isWholeFileChange, lang, preview],
   );
   useImperativeHandle(ref, () => ({
     open: () => {
@@ -105,7 +123,7 @@ export const ReadonlyDiff = forwardRef<
   return (
     <CodeMirror
       key={`${path}:${Boolean(lang)}`}
-      value={after}
+      value={isWholeFileDeletion ? before : after}
       theme={theme}
       extensions={extensions}
       editable={false}
@@ -113,6 +131,11 @@ export const ReadonlyDiff = forwardRef<
       className="h-full"
       onCreateEditor={(view) => {
         editorRef.current = view;
+        cancelInitialScrollRef.current?.();
+        cancelInitialScrollRef.current =
+          !preview && focusable && !isWholeFileChange
+            ? scrollUnifiedDiffToFirstChange(view)
+            : null;
       }}
       basicSetup={{
         lineNumbers: true,

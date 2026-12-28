@@ -209,6 +209,11 @@ html[data-sidebar-dragging="true"] [data-sidebar-navigation-viewport] {
   --editor-git-modified: #005fb8;
   --editor-git-added: #2ea043;
   --editor-git-deleted: #f85149;
+  --diff-inserted-line-background: #9bb95533;
+  --diff-inserted-text-background: #9ccc2c40;
+  --diff-removed-line-background: #ff000033;
+  --diff-removed-text-background: #ff000033;
+  --diff-diagonal-fill: #22222233;
   --chart-1: #005fb8;
   --chart-2: #007100;
   --chart-3: #895503;
@@ -266,6 +271,11 @@ html[data-sidebar-dragging="true"] [data-sidebar-navigation-viewport] {
   --editor-git-modified: #0078d4;
   --editor-git-added: #2ea043;
   --editor-git-deleted: #f85149;
+  --diff-inserted-line-background: #9bb95533;
+  --diff-inserted-text-background: #9ccc2c33;
+  --diff-removed-line-background: #ff000033;
+  --diff-removed-text-background: #ff000033;
+  --diff-diagonal-fill: #cccccc33;
   --chart-1: #4daafc;
   --chart-2: #73c991;
   --chart-3: #e2c08d;

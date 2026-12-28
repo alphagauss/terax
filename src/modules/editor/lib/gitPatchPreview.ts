@@ -250,7 +250,14 @@ export function buildGitPatchPreview(
             );
           }
           if (className) {
-            decorations.push(Decoration.line({ class: className }).range(from));
+            const wholeLine =
+              !marks &&
+              (className === REMOVED_LINE || className === ADDED_LINE);
+            decorations.push(
+              Decoration.line({
+                class: wholeLine ? `${className} cm-diffWholeLine` : className,
+              }).range(from),
+            );
           }
           if (className === REMOVED_LINE || className === ADDED_LINE) {
             const mark = Decoration.mark({
