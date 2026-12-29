@@ -70,10 +70,10 @@ async function refreshSystemProxy(): Promise<void> {
 }
 
 /** 读取权威配置并更新展示缓存，失败时保留错误状态供设置页重试。 */
-async function reload(): Promise<void> {
+async function reload(pushedValues?: Record<string, unknown>): Promise<void> {
   const version = ++reloadVersion;
   try {
-    const stored = await readSharedStore("settings");
+    const stored = pushedValues ?? (await readSharedStore("settings"));
     // 保存与共享变更通知可能交错，迟到的读取不能覆盖较新的权威值。
     if (version !== reloadVersion) return;
     const values = Object.fromEntries(

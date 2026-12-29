@@ -38,10 +38,15 @@ const agentKey = (id: string) => `agent:${id}`;
 let loadingAgents: Promise<Agent[]> | undefined;
 
 /** 串行读取并发布配置，避免保存与共享存储刷新交错时旧读取覆盖新值。 */
-export function loadAgents(): Promise<Agent[]> {
+export function loadAgents(overrides?: {
+  agentsValues?: Record<string, unknown>;
+  settingsValues?: Record<string, unknown>;
+}): Promise<Agent[]> {
   const load = async () => {
-    const values = await readSharedStore("ai-agents");
-    const settings = await readSharedStore("settings");
+    const values =
+      overrides?.agentsValues ?? (await readSharedStore("ai-agents"));
+    const settings =
+      overrides?.settingsValues ?? (await readSharedStore("settings"));
     const agents = resolveAgentRecords(values);
     publishAgentConfigurations(agents, resolveToolAvailability(settings));
     return agents;

@@ -30,19 +30,24 @@ export function WebToolsSettings() {
   const [busy, setBusy] = useState(false);
   const generation = useRef(0);
   const mounted = useRef(false);
-  const reload = useCallback(async () => {
-    const request = ++generation.current;
-    try {
-      const values = readWebProviders(await readSharedStore("settings"));
-      if (mounted.current && request === generation.current) {
-        setProviders(values);
-        setReady(true);
+  const reload = useCallback(
+    async (pushedValues?: Record<string, unknown>) => {
+      const request = ++generation.current;
+      try {
+        const values = readWebProviders(
+          pushedValues ?? (await readSharedStore("settings")),
+        );
+        if (mounted.current && request === generation.current) {
+          setProviders(values);
+          setReady(true);
+        }
+      } catch (error) {
+        if (mounted.current && request === generation.current)
+          reportError(t("webTools.loadError"), { error });
       }
-    } catch (error) {
-      if (mounted.current && request === generation.current)
-        reportError(t("webTools.loadError"), { error });
-    }
-  }, [t]);
+    },
+    [t],
+  );
   useEffect(() => {
     mounted.current = true;
     void reload();

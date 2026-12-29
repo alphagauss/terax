@@ -1,6 +1,6 @@
 /**
  * 本文件提供应用主题状态、模式解析和主题运行时应用。
- * 首次绘制前应用已知主题，持久化同步和自定义主题加载保持异步。
+ * 首次绘制前使用本地影子值避免闪烁，水合后直接以偏好 store 作为唯一状态来源。
  */
 
 import {
@@ -13,15 +13,14 @@ import {
   useState,
 } from "react";
 import { setI18nLanguage } from "@/i18n";
+import { usePreferencesStore } from "@/modules/settings/preferences";
 import {
-  loadPreferences,
-  onPreferencesChange,
   setTheme as persistTheme,
   setThemeId as persistThemeId,
   type ThemePref,
 } from "@/modules/settings/store";
 import { applyTheme } from "./applyTheme";
-import { listCustomThemes, onCustomThemesChange } from "./customThemes";
+import { onCustomThemesChange } from "./customThemes";
 import { SurfaceLayer } from "./SurfaceLayer";
 import { getBuiltinTheme, getDefaultTheme } from "./themes";
 import { DEFAULT_THEME_ID, type Theme } from "./types";
@@ -92,10 +91,10 @@ export function ThemeProvider({
   children,
   defaultMode = "dark",
 }: ThemeProviderProps) {
-  const [mode, setModeState] = useState<ThemePref>(() =>
+  const [fastMode, setFastMode] = useState<ThemePref>(() =>
     readFastMode(defaultMode),
   );
-  const [themeId, setThemeIdState] = useState<string>(() => readFastThemeId());
+  const [fastThemeId, setFastThemeId] = useState<string>(readFastThemeId);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [customThemes, setCustomThemes] = useState<Theme[]>([]);
   const [systemDark, setSystemDark] = useState<boolean>(() =>
@@ -104,43 +103,40 @@ export function ThemeProvider({
       : window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
 
+  const initPreferences = usePreferencesStore((state) => state.init);
+  const hydrated = usePreferencesStore((state) => state.hydrated);
+  const storeMode = usePreferencesStore((state) => state.theme);
+  const storeThemeId = usePreferencesStore((state) => state.themeId);
+  const language = usePreferencesStore((state) => state.language);
+
+  const mode = hydrated ? storeMode : fastMode;
+  const themeId = hydrated ? storeThemeId : fastThemeId;
+
   useEffect(() => {
-    let alive = true;
-    void loadPreferences().then((p) => {
-      if (!alive) return;
-      setModeState(p.theme);
-      setThemeIdState(p.themeId);
-      writeFastMode(p.theme);
-      writeFastThemeId(p.themeId);
-      void setI18nLanguage(p.language);
+    void initPreferences().catch((error) => {
+      console.error("[terax] preferences init failed:", error);
     });
-    const unlistenP = onPreferencesChange((key, value) => {
-      if (
-        key === "theme" &&
-        (value === "system" || value === "light" || value === "dark")
-      ) {
-        setModeState(value);
-        writeFastMode(value);
-      } else if (key === "themeId" && typeof value === "string") {
-        setThemeIdState(value);
-        writeFastThemeId(value);
-      } else if (key === "language" && (value === "en" || value === "zh-CN")) {
-        setI18nLanguage(value);
-      }
-    });
-    return () => {
-      alive = false;
-      void unlistenP.then((fn) => fn());
-    };
-  }, []);
+  }, [initPreferences]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    writeFastMode(storeMode);
+  }, [hydrated, storeMode]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    writeFastThemeId(storeThemeId);
+  }, [hydrated, storeThemeId]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void setI18nLanguage(language);
+  }, [hydrated, language]);
 
   useEffect(() => {
     let alive = true;
-    void listCustomThemes().then((list) => {
+    const unlisten = onCustomThemesChange((list) => {
       if (alive) setCustomThemes(list);
-    });
-    const unlisten = onCustomThemesChange(() => {
-      void listCustomThemes().then((list) => setCustomThemes(list));
     });
     return () => {
       alive = false;
@@ -170,14 +166,14 @@ export function ThemeProvider({
   }, [effectiveId, resolvedMode, customThemes]);
 
   const setMode = useCallback((next: ThemePref) => {
-    setModeState(next);
+    setFastMode(next);
     writeFastMode(next);
     void persistTheme(next);
   }, []);
 
   const setThemeId = useCallback((id: string) => {
     setPreviewId(null);
-    setThemeIdState(id);
+    setFastThemeId(id);
     writeFastThemeId(id);
     void persistThemeId(id);
   }, []);

@@ -45,12 +45,19 @@ export async function persistSidebarPlacementState(
   await setSharedStoreKey("ui-layout", STORE_KEY, state);
 }
 
-/** 订阅其他 Terax 进程提交的侧边栏布局变化。 */
+/** 订阅本进程乐观更新或其他 Terax 进程提交的侧边栏布局变化。 */
 export function subscribeSidebarPlacementState(
   callback: (state: SidebarPlacementState) => void,
 ): Promise<() => void> {
-  return onSharedStoreChange("ui-layout", async () => {
-    cachedPlacementState = await readPlacementState();
+  const apply = (values: Record<string, unknown>) => {
+    cachedPlacementState = normalizeSidebarPlacementState(values[STORE_KEY]);
     callback(cachedPlacementState);
+  };
+  return onSharedStoreChange("ui-layout", (values) => {
+    if (values) {
+      apply(values);
+      return;
+    }
+    return readSharedStore("ui-layout").then(apply);
   });
 }

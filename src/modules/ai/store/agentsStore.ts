@@ -64,13 +64,15 @@ export const useAgentsStore = create<AgentsState>((set, get) => ({
       const agents = await loadAgents();
       set({ agents, hydrated: true });
 
-      await onSharedStoreChange("settings", async () => {
+      await onSharedStoreChange("settings", async (settingsValues) => {
         // 只发布有效运行配置，保留编辑中的原始工具勾选。
-        await loadAgents();
+        await loadAgents(settingsValues ? { settingsValues } : undefined);
       });
 
-      await onSharedStoreChange("ai-agents", async () => {
-        const fresh = await loadAgents();
+      await onSharedStoreChange("ai-agents", async (agentsValues) => {
+        const fresh = await loadAgents(
+          agentsValues ? { agentsValues } : undefined,
+        );
         const draftAgentId = fresh.some(
           (agent) => agent.id === get().draftAgentId,
         )

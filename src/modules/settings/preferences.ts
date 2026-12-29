@@ -1,14 +1,20 @@
+/**
+ * 本文件维护当前 WebView 内的响应式偏好状态。
+ * 通过共享存储单通道订阅初始化并增量同步变更，保持未改字段的引用稳定。
+ */
+
+import { onSharedStoreChange, readSharedStore } from "@/lib/sharedStore";
 import { create } from "zustand";
 import {
   DEFAULT_PREFERENCES,
-  loadPreferences,
-  onPreferencesChange,
+  diffPreferences,
+  parsePreferences,
   type Preferences,
 } from "./store";
 
 type State = Preferences & {
   hydrated: boolean;
-  /** Subscribe & hydrate. Idempotent — safe to call from multiple windows. */
+  /** 幂等初始化并订阅共享设置；同一 WebView 内多次调用共享同一订阅。 */
   init: () => Promise<void>;
 };
 
@@ -45,26 +51,40 @@ export function readBgFastPath(): {
   }
 }
 
-export const usePreferencesStore = create<State>((set) => ({
+export const usePreferencesStore = create<State>((set, get) => ({
   ...DEFAULT_PREFERENCES,
   hydrated: false,
   init: () => {
     if (initPromise) return initPromise;
     initPromise = (async () => {
       try {
-        const prefs = await loadPreferences();
-        set({ ...prefs, hydrated: true });
-        mirrorBgFastPath(prefs.backgroundKind, prefs.backgroundImageId);
-        void onPreferencesChange((key, value) => {
-          set({ [key]: value } as Partial<State>);
-          if (key === "backgroundKind" || key === "backgroundImageId") {
-            const s = usePreferencesStore.getState();
-            mirrorBgFastPath(s.backgroundKind, s.backgroundImageId);
+        const applyValues = (raw: Record<string, unknown>) => {
+          const next = parsePreferences(raw);
+          const current = get();
+          if (!current.hydrated) {
+            set({ ...next, hydrated: true });
+            mirrorBgFastPath(next.backgroundKind, next.backgroundImageId);
+            return;
           }
+          const patch = diffPreferences(current, next);
+          if (Object.keys(patch).length === 0) return;
+          set(patch);
+          if ("backgroundKind" in patch || "backgroundImageId" in patch) {
+            mirrorBgFastPath(next.backgroundKind, next.backgroundImageId);
+          }
+        };
+
+        // 共享存储订阅在建连后同步推送基线快照，避免启动阶段重复读盘。
+        await onSharedStoreChange("settings", (values) => {
+          if (values) {
+            applyValues(values);
+            return;
+          }
+          return readSharedStore("settings").then(applyValues);
         });
-      } catch (e) {
+      } catch (error) {
         initPromise = null;
-        throw e;
+        throw error;
       }
     })();
     return initPromise;

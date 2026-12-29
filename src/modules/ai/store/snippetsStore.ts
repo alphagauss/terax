@@ -1,9 +1,15 @@
+/**
+ * 本文件维护跨进程共享的提示词片段状态。
+ * 通过共享存储单通道订阅初始化并直接应用推送快照，避免启动与写入后重复读盘。
+ */
+
 import { onSharedStoreChange } from "@/lib/sharedStore";
 import { create } from "zustand";
 import {
   deleteSnippet,
   loadSnippets,
   newSnippetId,
+  parseSnippets,
   upsertSnippet,
   type Snippet,
 } from "../lib/snippets";
@@ -16,18 +22,27 @@ type State = {
   remove: (id: string) => void;
 };
 
-let initialized = false;
+let initPromise: Promise<void> | null = null;
 
 export const useSnippetsStore = create<State>((set, get) => ({
   hydrated: false,
   snippets: [],
-  hydrate: async () => {
-    if (initialized) return;
-    initialized = true;
-    set({ snippets: await loadSnippets(), hydrated: true });
-    void onSharedStoreChange("ai-snippets", async () => {
-      set({ snippets: await loadSnippets() });
-    });
+  hydrate: () => {
+    if (initPromise) return initPromise;
+    initPromise = (async () => {
+      try {
+        await onSharedStoreChange("ai-snippets", async (values) => {
+          const snippets = values
+            ? parseSnippets(values)
+            : await loadSnippets();
+          set({ snippets, hydrated: true });
+        });
+      } catch (error) {
+        initPromise = null;
+        throw error;
+      }
+    })();
+    return initPromise;
   },
   upsert: (snippet) => {
     const list = get().snippets;

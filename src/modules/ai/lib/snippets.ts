@@ -15,12 +15,15 @@ export type Snippet = {
 
 const snippetKey = (id: string) => `snippet:${id}`;
 
-export async function loadSnippets(): Promise<Snippet[]> {
-  const values = await readSharedStore("ai-snippets");
-  const records = Object.entries(values)
+/** 从共享存储原始键值表解析片段列表。 */
+export function parseSnippets(values: Record<string, unknown>): Snippet[] {
+  return Object.entries(values)
     .filter(([key]) => key.startsWith("snippet:"))
     .map(([, value]) => value as Snippet);
-  return records;
+}
+
+export async function loadSnippets(): Promise<Snippet[]> {
+  return parseSnippets(await readSharedStore("ai-snippets"));
 }
 
 export function upsertSnippet(snippet: Snippet): Promise<void> {

@@ -19,7 +19,6 @@ import {
   normalizeMainAgentSteps,
 } from "@/modules/ai/config";
 import {
-  MODEL_USAGE_PREFIX,
   type ModelUsageId,
   type ModelUsages,
   modelUsageModelKey,
@@ -555,10 +554,8 @@ function isAvailableModelRef(
   );
 }
 
-export async function loadPreferences(): Promise<Preferences> {
-  // Single IPC roundtrip; fetching keys individually fans out to one
-  // `plugin:store|get` per setting and is the dominant boot cost.
-  const values = await readSharedStore("settings");
+/** 将共享设置原始键值表归一化为前端偏好快照。 */
+export function parsePreferences(values: Record<string, unknown>): Preferences {
   const modelParameters: ModelParameterDefinitions = {};
   for (const [key, value] of Object.entries(values)) {
     if (key.startsWith(MODEL_PARAMETERS_PREFIX))
@@ -793,6 +790,10 @@ export async function loadPreferences(): Promise<Preferences> {
       get<LspCustomServer[]>(KEY_LSP_CUSTOM_SERVERS) ??
       DEFAULT_PREFERENCES.lspCustomServers,
   };
+}
+
+export async function loadPreferences(): Promise<Preferences> {
+  return parsePreferences(await readSharedStore("settings"));
 }
 
 export async function setLspActivation(
@@ -1148,93 +1149,31 @@ export async function resetShortcuts(): Promise<void> {
   await writePref(KEY_SHORTCUTS, DEFAULT_PREFERENCES.shortcuts);
 }
 
-export type PrefKey = keyof Preferences;
+type PrefKey = keyof Preferences;
 
-/** Subscribe to changes from any window (settings → main). */
-export async function onPreferencesChange(
-  cb: (key: PrefKey, value: unknown) => void,
-): Promise<UnlistenFn> {
-  const map: Record<string, PrefKey> = {
-    [KEY_THEME]: "theme",
-    [KEY_THEME_ID]: "themeId",
-    [KEY_LANGUAGE]: "language",
-    [KEY_BG_KIND]: "backgroundKind",
-    [KEY_BG_IMAGE_ID]: "backgroundImageId",
-    [KEY_BG_OPACITY]: "backgroundOpacity",
-    [KEY_BG_BLUR]: "backgroundBlur",
-    [KEY_DEFAULT_MODEL]: "defaultModel",
-    [KEY_DESKTOP_MODEL]: "desktopModel",
-    [KEY_DESKTOP_MODEL_PARAMETER_SELECTIONS]: "desktopModelParameterSelections",
-    [KEY_MAX_AGENT_STEPS]: "maxAgentSteps",
-    [KEY_MAX_SUBAGENT_STEPS]: "maxSubagentSteps",
-    [KEY_MAX_CONCURRENT_SUBAGENTS]: "maxConcurrentSubagents",
-    [KEY_DESKTOP_PERMISSION_MODE]: "desktopPermissionMode",
-    [KEY_EDITOR_THEME]: "editorTheme",
-    [KEY_EDITOR_FONT_SIZE]: "editorFontSize",
-    [KEY_EDITOR_FONT_FAMILY]: "editorFontFamily",
-    [KEY_EDITOR_LINE_HEIGHT]: "editorLineHeight",
-    [KEY_CUSTOM_INSTRUCTIONS]: "customInstructions",
-    [KEY_AUTOSTART]: "autostart",
-    [KEY_RESTORE_WINDOW]: "restoreWindowState",
-    [KEY_WORKSPACE_WINDOW_MODE]: "workspaceWindowMode",
-    [KEY_AUTOCOMPLETE_ENABLED]: "autocompleteEnabled",
-    [KEY_AUTOCOMPLETE_TRIGGER]: "autocompleteTrigger",
-    [KEY_PROVIDER_MODELS]: "providerModels",
-    [MODEL_PARAMETERS_PREFIX]: "modelParameters",
-    [MODEL_USAGE_PREFIX]: "modelUsages",
-    [PROVIDER_BASE_URL_PREFIX]: "providerBaseURLs",
-    [KEY_CUSTOM_PROVIDERS]: "customProviders",
-    [KEY_STT_PROVIDER]: "sttProvider",
-    [KEY_GROQ_STT_MODEL]: "groqSttModel",
-    [KEY_WHISPERCPP_BASE_URL]: "whispercppBaseURL",
-    [KEY_FAVORITE_MODELS]: "favoriteModels",
-    [KEY_RECENT_MODELS]: "recentModels",
-    [KEY_VIM_MODE]: "vimMode",
-    [KEY_EDITOR_WORD_WRAP]: "editorWordWrap",
-    [KEY_EDITOR_MINIMAP]: "editorMinimap",
-    [KEY_DIFF_VIEW_MODE]: "diffViewMode",
-    [KEY_SHOW_HIDDEN]: "showHidden",
-    [KEY_EXPLORER_GIT_DECORATIONS]: "explorerGitDecorations",
-    [KEY_SOURCE_CONTROL_SHOW_UNDO_COMMIT]: "sourceControlShowUndoCommit",
-    [KEY_TERMINAL_WEBGL_ENABLED]: "terminalWebglEnabled",
-    [KEY_TERMINAL_CURSOR_BLINK]: "terminalCursorBlink",
-    [KEY_TERMINAL_CURSOR_STYLE]: "terminalCursorStyle",
-    [KEY_TERMINAL_SMART_COPY_PASTE]: "terminalSmartCopyPaste",
-    [KEY_TERMINAL_FONT_FAMILY]: "terminalFontFamily",
-    [KEY_TERMINAL_FONT_WEIGHT]: "terminalFontWeight",
-    [KEY_TERMINAL_SHELL]: "terminalShell",
-    [KEY_TERMINAL_LETTER_SPACING]: "terminalLetterSpacing",
-    [KEY_TERMINAL_FONT_SIZE]: "terminalFontSize",
-    [KEY_TERMINAL_SCROLLBACK]: "terminalScrollback",
-    [KEY_ZOOM_LEVEL]: "zoomLevel",
-    [KEY_AGENT_NOTIFICATIONS]: "agentNotifications",
-    [KEY_SHORTCUTS]: "shortcuts",
-    [KEY_EDITOR_AUTO_SAVE]: "editorAutoSave",
-    [KEY_EDITOR_AUTO_SAVE_DELAY]: "editorAutoSaveDelay",
-    [KEY_EDITOR_FORMAT_ON_SAVE]: "editorFormatOnSave",
-    [KEY_EDITOR_FORMATTER]: "editorFormatter",
-    [KEY_EDITOR_FORMATTER_BY_LANG]: "editorFormatterByLang",
-    [KEY_EDITOR_CUSTOM_FORMAT_COMMAND]: "editorCustomFormatCommand",
-    [KEY_LSP_ACTIVATION]: "lspActivation",
-    [KEY_LSP_CUSTOM_SERVERS]: "lspCustomServers",
-  };
-  let previous = await loadPreferences();
-  return onSharedStoreChange("settings", async () => {
-    const next = await loadPreferences();
-    for (const pref of new Set(Object.values(map))) {
-      const before = previous[pref];
-      const after = next[pref];
-      const unchanged =
-        Object.is(before, after) ||
-        (typeof before === "object" &&
-          typeof after === "object" &&
-          JSON.stringify(before) === JSON.stringify(after));
-      if (!unchanged) cb(pref, after);
+const PREF_KEYS = Object.keys(DEFAULT_PREFERENCES) as PrefKey[];
+
+/** 仅返回相对上一次快照发生变化的偏好键，保持对象与数组选择器的引用稳定。 */
+export function diffPreferences(
+  previous: Preferences,
+  next: Preferences,
+): Partial<Preferences> {
+  const patch: Partial<Preferences> = {};
+  for (const key of PREF_KEYS) {
+    const before = previous[key];
+    const after = next[key];
+    const unchanged =
+      Object.is(before, after) ||
+      (typeof before === "object" &&
+        typeof after === "object" &&
+        JSON.stringify(before) === JSON.stringify(after));
+    if (!unchanged) {
+      (patch as Record<PrefKey, unknown>)[key] = after;
     }
-    previous = next;
-  });
+  }
+  return patch;
 }
 
 export function onKeysChanged(cb: () => void): Promise<UnlistenFn> {
-  return onSharedStoreChange("keys-epoch", cb);
+  return onSharedStoreChange("keys-epoch", () => cb());
 }

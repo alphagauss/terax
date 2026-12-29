@@ -86,6 +86,30 @@ function normalizeInteger(
     : fallback;
 }
 
+function parseRemoteStore(values: Record<string, unknown>): {
+  groups: SshGroup[];
+  profiles: SshProfile[];
+} {
+  const groups = Object.entries(values)
+    .filter(([key]) => key.startsWith("group:"))
+    .map(([, value]) => value as SshGroup)
+    .filter(
+      (group) =>
+        group.id !== DEFAULT_SSH_GROUP_ID && Boolean(group.name?.trim()),
+    )
+    .map((group) => ({ ...group, name: group.name.trim() }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+  const knownGroupIds = new Set([
+    DEFAULT_SSH_GROUP_ID,
+    ...groups.map((group) => group.id),
+  ]);
+  const profiles = Object.entries(values)
+    .filter(([key]) => key.startsWith("profile:"))
+    .map(([, value]) => normalizeProfile(value as SshProfile, knownGroupIds))
+    .sort((left, right) => left.name.localeCompare(right.name));
+  return { groups, profiles };
+}
+
 export const useRemoteStore = create<RemoteState>((set, get) => ({
   groups: [],
   profiles: [],
@@ -99,29 +123,16 @@ export const useRemoteStore = create<RemoteState>((set, get) => ({
 
     const task = (async () => {
       const values = await readSharedStore("ssh-profiles");
-      const groups = Object.entries(values)
-        .filter(([key]) => key.startsWith("group:"))
-        .map(([, value]) => value as SshGroup)
-        .filter(
-          (group) =>
-            group.id !== DEFAULT_SSH_GROUP_ID && Boolean(group.name?.trim()),
-        )
-        .map((group) => ({ ...group, name: group.name.trim() }))
-        .sort((left, right) => left.name.localeCompare(right.name));
-      const knownGroupIds = new Set([
-        DEFAULT_SSH_GROUP_ID,
-        ...groups.map((group) => group.id),
-      ]);
-      const records = Object.entries(values)
-        .filter(([key]) => key.startsWith("profile:"))
-        .map(([, value]) => value as SshProfile);
-      const profiles = records
-        .map((profile) => normalizeProfile(profile, knownGroupIds))
-        .sort((left, right) => left.name.localeCompare(right.name));
+      const { groups, profiles } = parseRemoteStore(values);
       set({ groups, profiles, loaded: true });
       if (!subscribed) {
         subscribed = true;
-        void onSharedStoreChange("ssh-profiles", () => {
+        void onSharedStoreChange("ssh-profiles", (nextValues) => {
+          if (nextValues) {
+            const parsed = parseRemoteStore(nextValues);
+            set({ ...parsed, loaded: true });
+            return;
+          }
           void useRemoteStore.getState().load(true);
         });
       }
@@ -210,29 +221,30 @@ export const useRemoteStore = create<RemoteState>((set, get) => ({
     set({ profiles });
   },
   saveProfiles: async (incoming) => {
+    if (incoming.length === 0) return;
     const knownGroupIds = new Set([
       DEFAULT_SSH_GROUP_ID,
       ...get().groups.map((group) => group.id),
     ]);
+    const normalized = incoming.map((profile) =>
+      normalizeProfile(profile, knownGroupIds),
+    );
     const byId = new Map(
       get().profiles.map((profile) => [profile.id, profile]),
     );
-    for (const profile of incoming)
-      byId.set(profile.id, normalizeProfile(profile, knownGroupIds));
+    for (const profile of normalized) byId.set(profile.id, profile);
     const profiles = [...byId.values()].sort((a, b) =>
       a.name.localeCompare(b.name),
     );
-    set({ profiles });
-    await Promise.all(
-      incoming.map((profile) => {
-        const normalized = normalizeProfile(profile, knownGroupIds);
-        return setSharedStoreKey(
-          "ssh-profiles",
-          profileKey(normalized.id),
-          normalized,
-        );
-      }),
+    await mutateSharedStore(
+      "ssh-profiles",
+      normalized.map((profile) => ({
+        kind: "set" as const,
+        key: profileKey(profile.id),
+        value: profile,
+      })),
     );
+    set({ profiles });
   },
   deleteProfile: async (profileId) => {
     const runtime = await remoteNative.runtimeSnapshot().catch(() => null);
