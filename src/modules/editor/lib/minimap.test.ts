@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { gitChangeGutter, setQuickDiffBaseline } from "./gitGutter";
 import {
   computeMinimapLayout,
+  MAX_CANVAS_PIXEL_DIMENSION,
   MINIMAP_LINE_HEIGHT,
   MINIMAP_MIN_EDITOR_WIDTH,
   MINIMAP_MIN_SLIDER_HEIGHT,
@@ -31,7 +32,7 @@ import {
 
 let view: EditorView | null = null;
 
-function createMockContext() {
+function createMockContext(options?: { isContextLost?: () => boolean }) {
   const fillCalls: {
     fillStyle: string;
     alpha: number;
@@ -43,6 +44,7 @@ function createMockContext() {
   const ctx = {
     fillStyle: "",
     globalAlpha: 1,
+    isContextLost: vi.fn(() => options?.isContextLost?.() ?? false),
     setTransform: vi.fn(),
     clearRect: vi.fn(),
     save: vi.fn(),
@@ -63,8 +65,8 @@ function createMockContext() {
   return { ctx: ctx as unknown as CanvasRenderingContext2D, fillCalls };
 }
 
-function setupCanvasAndRaf() {
-  const { ctx, fillCalls } = createMockContext();
+function setupCanvasAndRaf(options?: { isContextLost?: () => boolean }) {
+  const { ctx, fillCalls } = createMockContext(options);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx);
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
     cb(0);
@@ -439,5 +441,135 @@ describe("minimap CodeMirror integration", () => {
     expect((ctx.clearRect as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
       clearCallsBeforeScroll,
     );
+  });
+
+  it("defers initial draw until .cm-editor styles mount, clamps extreme canvas height, and adapts container background", () => {
+    const heightSetter = Object.getOwnPropertyDescriptor(
+      HTMLCanvasElement.prototype,
+      "height",
+    );
+    const assignedHeights: number[] = [];
+    if (heightSetter?.set && heightSetter.get) {
+      Object.defineProperty(HTMLCanvasElement.prototype, "height", {
+        configurable: true,
+        get() {
+          return heightSetter.get?.call(this);
+        },
+        set(value: number) {
+          if (this.className.includes("cm-minimap-canvas")) {
+            assignedHeights.push(value);
+          }
+          heightSetter.set?.call(this, value);
+        },
+      });
+    }
+
+    try {
+      setupCanvasAndRaf();
+      const parent = document.createElement("div");
+      document.body.append(parent);
+
+      // 模拟同步 rAF 在 new EditorView 构造尚未添加 .cm-editor 时运行：不应提前绘制。
+      view = new EditorView({
+        parent,
+        state: EditorState.create({
+          doc: "line1\nline2\nline3",
+          extensions: [minimapCompartment.of(minimapExtension())],
+        }),
+      });
+      expect(assignedHeights).toEqual([]);
+
+      // 即使 scrollDOM.clientHeight 出现异常极大值，也应限制在 MAX_CANVAS_PIXEL_DIMENSION 内。
+      mockEditorGeometry(view, {
+        width: 640,
+        height: 50000,
+        scrollHeight: 50000,
+        clientHeight: 50000,
+      });
+      view.dispatch({ selection: { anchor: 1 } });
+
+      const canvas =
+        view.dom.querySelector<HTMLCanvasElement>(".cm-minimap-canvas");
+      const minimapEl = view.dom.querySelector<HTMLDivElement>(".cm-minimap");
+      expect(canvas).not.toBeNull();
+      expect(canvas!.height).toBeLessThanOrEqual(MAX_CANVAS_PIXEL_DIMENSION);
+      expect(
+        assignedHeights.every((h) => h <= MAX_CANVAS_PIXEL_DIMENSION),
+      ).toBe(true);
+
+      // 当宿主背景为透明时回退到主题 --background；当宿主具备具体背景色时清除覆盖变量以继承编辑器背景。
+      expect(minimapEl?.style.getPropertyValue("--cm-minimap-bg")).toBe(
+        "var(--background)",
+      );
+      view.dom.style.backgroundColor = "rgb(31, 31, 31)";
+      view.dispatch({
+        effects: minimapCompartment.reconfigure(minimapExtension()),
+      });
+      const updatedMinimapEl =
+        view.dom.querySelector<HTMLDivElement>(".cm-minimap");
+      expect(updatedMinimapEl?.style.getPropertyValue("--cm-minimap-bg")).toBe(
+        "",
+      );
+    } finally {
+      if (heightSetter) {
+        Object.defineProperty(
+          HTMLCanvasElement.prototype,
+          "height",
+          heightSetter,
+        );
+      }
+    }
+  });
+
+  it("hides canvas on context loss and automatically redraws once context is restored", () => {
+    let contextLost = false;
+    const { ctx } = setupCanvasAndRaf({ isContextLost: () => contextLost });
+
+    const parent = document.createElement("div");
+    document.body.append(parent);
+
+    view = new EditorView({
+      parent,
+      state: EditorState.create({
+        doc: "alpha\nbeta\ngamma",
+        extensions: [minimapCompartment.of(minimapExtension())],
+      }),
+    });
+
+    mockEditorGeometry(view, {
+      width: 640,
+      height: 300,
+      scrollHeight: 300,
+      clientHeight: 300,
+    });
+    view.dispatch({ selection: { anchor: 1 } });
+
+    const canvas =
+      view.dom.querySelector<HTMLCanvasElement>(".cm-minimap-canvas")!;
+    expect(canvas.classList.contains("cm-minimap-canvas-lost")).toBe(false);
+
+    // 触发 contextlost：应阻止默认行为并隐藏 Canvas，避免浏览器显示白屏哭脸占位。
+    contextLost = true;
+    const lostEvent = new Event("contextlost", { cancelable: true });
+    canvas.dispatchEvent(lostEvent);
+    expect(lostEvent.defaultPrevented).toBe(true);
+    expect(canvas.classList.contains("cm-minimap-canvas-lost")).toBe(true);
+
+    // 失效期间触发更新不应绘制也不应取消隐藏态。
+    const clearsBeforeLostUpdate = (ctx.clearRect as ReturnType<typeof vi.fn>)
+      .mock.calls.length;
+    view.dispatch({ selection: { anchor: 2 } });
+    expect((ctx.clearRect as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
+      clearsBeforeLostUpdate,
+    );
+    expect(canvas.classList.contains("cm-minimap-canvas-lost")).toBe(true);
+
+    // 触发 contextrestored 后应自动重绘并恢复可见，无需用户滚动。
+    contextLost = false;
+    canvas.dispatchEvent(new Event("contextrestored"));
+    expect(canvas.classList.contains("cm-minimap-canvas-lost")).toBe(false);
+    expect(
+      (ctx.clearRect as ReturnType<typeof vi.fn>).mock.calls.length,
+    ).toBeGreaterThan(clearsBeforeLostUpdate);
   });
 });

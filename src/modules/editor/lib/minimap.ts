@@ -48,6 +48,11 @@ const MAX_SYNTAX_HIGHLIGHT_BYTES = 4 * 1024 * 1024;
 const MAX_SEARCH_MATCHES = 1000;
 /** Minimap 最小有效高度，隐藏容器或极扁视口不渲染。 */
 const MINIMAP_MIN_HEIGHT = 40;
+/**
+ * 限制 Canvas 物理像素单边上限，低于各平台 Chromium/WebKit/Skia 纹理上限，
+ * 避免异常布局尺寸触发 kInvalidCanvasSize 导致 2D 上下文丢失并显示白屏占位。
+ */
+export const MAX_CANVAS_PIXEL_DIMENSION = 16384;
 
 export const minimapCompartment = new Compartment();
 
@@ -227,6 +232,15 @@ function readCssColor(
 ): string {
   const value = style.getPropertyValue(name).trim();
   return value || fallback;
+}
+
+function isTransparentCssColor(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  return (
+    !normalized ||
+    normalized === "transparent" ||
+    normalized === "rgba(0, 0, 0, 0)"
+  );
 }
 
 function readMinimapPalette(view: EditorView): MinimapPalette {
@@ -650,6 +664,7 @@ class MinimapPlugin {
   private lastViewportHeight = -1;
   private visible = false;
   private canvasDirty = true;
+  private contextLost = false;
   private scheduled = false;
   private frameId: number | null = null;
   private dragging = false;
@@ -676,6 +691,8 @@ class MinimapPlugin {
     view.scrollDOM.addEventListener("scroll", this.onScroll, { passive: true });
     this.container.addEventListener("pointerdown", this.onPointerDown);
     this.container.addEventListener("wheel", this.onWheel, { passive: false });
+    this.canvas.addEventListener("contextlost", this.onContextLost);
+    this.canvas.addEventListener("contextrestored", this.onContextRestored);
 
     this.resizeObserver =
       typeof ResizeObserver !== "undefined"
@@ -707,7 +724,13 @@ class MinimapPlugin {
       });
     }
 
-    this.renderNow();
+    // EditorView 构造阶段尚未执行 mountStyles 与 updateAttrs，此时 DOM 尚无 .cm-editor 样式与高度约束；
+    // 延后到首帧样式就绪后再测量与绘制，避免按整篇未裁剪文档高度分配超大 Canvas。
+    if (this.isHostReady()) {
+      this.renderNow();
+    } else {
+      this.scheduleRender();
+    }
   }
 
   update(update: ViewUpdate): void {
@@ -759,6 +782,8 @@ class MinimapPlugin {
     this.view.scrollDOM.removeEventListener("scroll", this.onScroll);
     this.container.removeEventListener("pointerdown", this.onPointerDown);
     this.container.removeEventListener("wheel", this.onWheel);
+    this.canvas.removeEventListener("contextlost", this.onContextLost);
+    this.canvas.removeEventListener("contextrestored", this.onContextRestored);
     this.resizeObserver?.disconnect();
     this.themeObserver?.disconnect();
     this.view.dom.classList.remove("cm-has-minimap");
@@ -769,6 +794,38 @@ class MinimapPlugin {
   private readonly onScroll = (): void => {
     this.scheduleRender();
   };
+
+  private readonly onContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.contextLost = true;
+    this.canvasDirty = true;
+    this.setCanvasLostHidden(true);
+  };
+
+  private readonly onContextRestored = (): void => {
+    this.contextLost = false;
+    this.canvasDirty = true;
+    this.scheduleRender();
+  };
+
+  private setCanvasLostHidden(hidden: boolean): void {
+    this.canvas.classList.toggle("cm-minimap-canvas-lost", hidden);
+  }
+
+  private isHostReady(): boolean {
+    return (
+      this.view.dom.isConnected && this.view.dom.classList.contains("cm-editor")
+    );
+  }
+
+  private syncContainerBackground(): void {
+    const editorBg = getComputedStyle(this.view.dom).backgroundColor;
+    if (isTransparentCssColor(editorBg)) {
+      this.container.style.setProperty("--cm-minimap-bg", "var(--background)");
+    } else {
+      this.container.style.removeProperty("--cm-minimap-bg");
+    }
+  }
 
   private readonly onWheel = (event: WheelEvent): void => {
     const scrollDOM = this.view.scrollDOM;
@@ -898,9 +955,12 @@ class MinimapPlugin {
       0,
       scrollDOM.offsetHeight - scrollDOM.clientHeight,
     );
-    const viewportHeight =
+    const dpr = Math.min(this.ownerWindow.devicePixelRatio || 1, 2);
+    const maxViewportHeight = Math.floor(MAX_CANVAS_PIXEL_DIMENSION / dpr);
+    const rawViewportHeight =
       scrollDOM.clientHeight ||
       Math.max(0, editorHeight - topOffset - horizontalScrollbarHeight);
+    const viewportHeight = Math.min(rawViewportHeight, maxViewportHeight);
     return {
       editorWidth,
       topOffset,
@@ -954,6 +1014,11 @@ class MinimapPlugin {
   }
 
   private renderNow(): MinimapLayout | null {
+    if (!this.isHostReady()) {
+      this.setVisible(false);
+      return null;
+    }
+
     const dims = this.measureDimensions();
     const canShow = shouldShowMinimap(dims.editorWidth, dims.viewportHeight);
     this.setVisible(canShow);
@@ -976,11 +1041,15 @@ class MinimapPlugin {
     if (this.lastViewportHeight !== dims.viewportHeight) {
       this.container.style.height = `${dims.viewportHeight}px`;
       this.lastViewportHeight = dims.viewportHeight;
+      this.canvasDirty = true;
     }
     this.container.classList.toggle(
       "cm-minimap-shadow",
       this.view.scrollDOM.scrollLeft > 0,
     );
+    if (!this.palette) {
+      this.syncContainerBackground();
+    }
 
     const layout = this.computeCurrentLayout(dims.viewportHeight);
     this.slider.style.height = `${layout.sliderHeight}px`;
@@ -990,9 +1059,11 @@ class MinimapPlugin {
       Math.abs(layout.minimapScrollTop - this.lastRenderedScrollTop) >= 0.5;
     if (!this.canvasDirty && !scrollOffsetChanged) return layout;
 
-    this.drawCanvas(layout, MINIMAP_WIDTH, dims.viewportHeight);
-    this.lastRenderedScrollTop = layout.minimapScrollTop;
-    this.canvasDirty = false;
+    const drawn = this.drawCanvas(layout, MINIMAP_WIDTH, dims.viewportHeight);
+    if (drawn) {
+      this.lastRenderedScrollTop = layout.minimapScrollTop;
+      this.canvasDirty = false;
+    }
     return layout;
   }
 
@@ -1000,13 +1071,22 @@ class MinimapPlugin {
     layout: MinimapLayout,
     width: number,
     height: number,
-  ): void {
+  ): boolean {
     const ctx = this.canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) {
+      this.setCanvasLostHidden(true);
+      return false;
+    }
 
     const dpr = Math.min(this.ownerWindow.devicePixelRatio || 1, 2);
-    const pixelWidth = Math.max(1, Math.round(width * dpr));
-    const pixelHeight = Math.max(1, Math.round(height * dpr));
+    const pixelWidth = Math.min(
+      MAX_CANVAS_PIXEL_DIMENSION,
+      Math.max(1, Math.round(width * dpr)),
+    );
+    const pixelHeight = Math.min(
+      MAX_CANVAS_PIXEL_DIMENSION,
+      Math.max(1, Math.round(height * dpr)),
+    );
     if (
       this.lastCanvasWidth !== pixelWidth ||
       this.lastCanvasHeight !== pixelHeight ||
@@ -1019,7 +1099,16 @@ class MinimapPlugin {
       this.lastDpr = dpr;
     }
 
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.contextLost || ctx.isContextLost?.()) {
+      // 上下文失效期间隐藏 Canvas，避免浏览器露出默认白屏与哭脸占位，保留脏标记等待 contextrestored 重绘。
+      this.setCanvasLostHidden(true);
+      return false;
+    }
+
+    this.setCanvasLostHidden(false);
+    const scaleX = width > 0 ? pixelWidth / width : dpr;
+    const scaleY = height > 0 ? pixelHeight / height : dpr;
+    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
     const palette = this.palette ?? readMinimapPalette(this.view);
@@ -1074,6 +1163,7 @@ class MinimapPlugin {
       layout.lastVisibleLine,
     );
     drawDiagnostics(ctx, diagnostics, layout, width, palette);
+    return true;
   }
 }
 
@@ -1095,7 +1185,7 @@ const minimapTheme = EditorView.theme({
     zIndex: "10",
     width: `${MINIMAP_WIDTH}px`,
     overflow: "hidden",
-    backgroundColor: "inherit",
+    backgroundColor: "var(--cm-minimap-bg, inherit)",
     borderLeft: "1px solid color-mix(in srgb, var(--border) 35%, transparent)",
     userSelect: "none",
     cursor: "default",
@@ -1109,6 +1199,9 @@ const minimapTheme = EditorView.theme({
     width: "100%",
     height: "100%",
     pointerEvents: "none",
+  },
+  ".cm-minimap-canvas.cm-minimap-canvas-lost": {
+    visibility: "hidden",
   },
   ".cm-minimap-slider": {
     position: "absolute",
