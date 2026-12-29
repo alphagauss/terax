@@ -18,8 +18,15 @@ import {
 } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { highlightTree } from "@lezer/highlight";
+import {
+  buildVisualProjection,
+  docLineToVisualRow,
+  findVisualSegmentIndex,
+  type VisualProjection,
+  type VisualSegment,
+} from "./diffGeometry";
 import { MINIMAP_HIGHLIGHTER, MINIMAP_TOKEN_VARS } from "./editorTheme";
-import { getGitChangeRanges } from "./gitGutter";
+import { getGitChangeRanges, staticGitChangeRanges } from "./gitGutter";
 import type { QuickDiffRange } from "./quickDiff";
 
 /** 缩略图默认宽度（CSS px）。 */
@@ -410,6 +417,31 @@ function drawDiffRangeBackgrounds(
   }
 }
 
+function drawSelectionSpanOnRow(
+  ctx: CanvasRenderingContext2D,
+  lineText: string,
+  selStart: number,
+  selEnd: number,
+  tabSize: number,
+  maxColumns: number,
+  visualRow: number,
+  minimapScrollTop: number,
+): void {
+  const startCol = columnAtOffset(lineText, selStart, tabSize, maxColumns);
+  const endCol =
+    selEnd >= lineText.length
+      ? Math.max(
+          startCol + 2,
+          columnAtOffset(lineText, lineText.length, tabSize, maxColumns),
+        )
+      : columnAtOffset(lineText, selEnd, tabSize, maxColumns);
+  if (endCol <= startCol) return;
+  const y = (visualRow - 1) * MINIMAP_LINE_HEIGHT - minimapScrollTop;
+  const x = MINIMAP_CODE_PADDING_LEFT + startCol * MINIMAP_CHAR_WIDTH;
+  const w = Math.max(2, (endCol - startCol) * MINIMAP_CHAR_WIDTH);
+  ctx.fillRect(x, y, w, MINIMAP_LINE_HEIGHT);
+}
+
 function drawSelections(
   ctx: CanvasRenderingContext2D,
   state: EditorState,
@@ -417,15 +449,20 @@ function drawSelections(
   width: number,
   maxColumns: number,
   palette: MinimapPalette,
+  visibleDocSegments?: readonly Extract<VisualSegment, { kind: "doc" }>[],
+  projectionSegments?: readonly VisualSegment[],
 ): void {
   const { doc, tabSize } = state;
-  const activeLineNumber = doc.lineAt(state.selection.main.head).number;
+  const activeDocLine = doc.lineAt(state.selection.main.head).number;
+  const activeRow = projectionSegments
+    ? docLineToVisualRow(projectionSegments, activeDocLine)
+    : activeDocLine;
   if (
-    activeLineNumber >= layout.firstVisibleLine &&
-    activeLineNumber <= layout.lastVisibleLine
+    activeRow !== null &&
+    activeRow >= layout.firstVisibleLine &&
+    activeRow <= layout.lastVisibleLine
   ) {
-    const y =
-      (activeLineNumber - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
+    const y = (activeRow - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
     ctx.fillStyle = palette.activeLine;
     ctx.fillRect(0, y, width, MINIMAP_LINE_HEIGHT);
   }
@@ -434,36 +471,138 @@ function drawSelections(
     if (range.empty) continue;
     const startLine = doc.lineAt(range.from);
     const endLine = doc.lineAt(range.to);
-    if (
-      endLine.number < layout.firstVisibleLine ||
-      startLine.number > layout.lastVisibleLine
-    ) {
+    ctx.fillStyle = palette.selection;
+
+    if (!visibleDocSegments) {
+      if (
+        endLine.number < layout.firstVisibleLine ||
+        startLine.number > layout.lastVisibleLine
+      ) {
+        continue;
+      }
+      const fromLineNum = Math.max(layout.firstVisibleLine, startLine.number);
+      const toLineNum = Math.min(layout.lastVisibleLine, endLine.number);
+      for (let lineNum = fromLineNum; lineNum <= toLineNum; lineNum++) {
+        const line = doc.line(lineNum);
+        const selStart =
+          lineNum === startLine.number ? range.from - line.from : 0;
+        const selEnd =
+          lineNum === endLine.number ? range.to - line.from : line.length;
+        drawSelectionSpanOnRow(
+          ctx,
+          line.text,
+          selStart,
+          selEnd,
+          tabSize,
+          maxColumns,
+          lineNum,
+          layout.minimapScrollTop,
+        );
+      }
       continue;
     }
-    ctx.fillStyle = palette.selection;
-    const fromLineNum = Math.max(layout.firstVisibleLine, startLine.number);
-    const toLineNum = Math.min(layout.lastVisibleLine, endLine.number);
-    for (let lineNum = fromLineNum; lineNum <= toLineNum; lineNum++) {
-      const line = doc.line(lineNum);
-      const selStart =
-        lineNum === startLine.number ? range.from - line.from : 0;
-      const selEnd =
-        lineNum === endLine.number ? range.to - line.from : line.length;
-      const startCol = columnAtOffset(line.text, selStart, tabSize, maxColumns);
-      const endCol =
-        selEnd >= line.length
-          ? Math.max(
-              startCol + 2,
-              columnAtOffset(line.text, line.length, tabSize, maxColumns),
-            )
-          : columnAtOffset(line.text, selEnd, tabSize, maxColumns);
-      if (endCol <= startCol) continue;
-      const y = (lineNum - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
-      const x = MINIMAP_CODE_PADDING_LEFT + startCol * MINIMAP_CHAR_WIDTH;
-      const w = Math.max(2, (endCol - startCol) * MINIMAP_CHAR_WIDTH);
-      ctx.fillRect(x, y, w, MINIMAP_LINE_HEIGHT);
+
+    for (const seg of visibleDocSegments) {
+      if (seg.docTo < startLine.number || seg.docFrom > endLine.number) {
+        continue;
+      }
+      const minDocInViewport =
+        seg.docFrom + Math.max(0, layout.firstVisibleLine - seg.visualStart);
+      const maxDocInViewport =
+        seg.docFrom +
+        Math.min(seg.count - 1, layout.lastVisibleLine - seg.visualStart);
+      const fromLineNum = Math.max(minDocInViewport, startLine.number);
+      const toLineNum = Math.min(maxDocInViewport, endLine.number);
+      for (let lineNum = fromLineNum; lineNum <= toLineNum; lineNum++) {
+        const line = doc.line(lineNum);
+        const selStart =
+          lineNum === startLine.number ? range.from - line.from : 0;
+        const selEnd =
+          lineNum === endLine.number ? range.to - line.from : line.length;
+        drawSelectionSpanOnRow(
+          ctx,
+          line.text,
+          selStart,
+          selEnd,
+          tabSize,
+          maxColumns,
+          seg.visualStart + (lineNum - seg.docFrom),
+          layout.minimapScrollTop,
+        );
+      }
     }
   }
+}
+
+function drawLineTextRuns(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  lineFrom: number,
+  tabSize: number,
+  y: number,
+  maxColumns: number,
+  tokens: readonly TokenSpan[],
+  initialTokenIndex: number,
+  defaultColor: string,
+): number {
+  if (text.length === 0) return initialTokenIndex;
+  let tokenIndex = initialTokenIndex;
+  while (tokenIndex < tokens.length && tokens[tokenIndex].to <= lineFrom) {
+    tokenIndex++;
+  }
+
+  let col = 0;
+  let cursor = tokenIndex;
+  let runColor = "";
+  let runStartCol = -1;
+  let runEndCol = -1;
+
+  const flushRun = () => {
+    if (runStartCol < 0 || runEndCol <= runStartCol) return;
+    ctx.fillStyle = runColor;
+    ctx.fillRect(
+      MINIMAP_CODE_PADDING_LEFT + runStartCol * MINIMAP_CHAR_WIDTH,
+      y,
+      (runEndCol - runStartCol) * MINIMAP_CHAR_WIDTH,
+      MINIMAP_CHAR_HEIGHT,
+    );
+    runStartCol = -1;
+    runEndCol = -1;
+  };
+
+  for (let i = 0; i < text.length && col < maxColumns; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 9) {
+      flushRun();
+      col += tabSize - (col % tabSize);
+      continue;
+    }
+    if (code === 32 || code === 160) {
+      flushRun();
+      col += 1;
+      continue;
+    }
+
+    const pos = lineFrom + i;
+    while (cursor < tokens.length && tokens[cursor].to <= pos) {
+      cursor++;
+    }
+    const token = cursor < tokens.length ? tokens[cursor] : null;
+    const color =
+      token && token.from <= pos && pos < token.to ? token.color : defaultColor;
+
+    if (runStartCol >= 0 && runColor === color && runEndCol === col) {
+      runEndCol = col + 1;
+    } else {
+      flushRun();
+      runColor = color;
+      runStartCol = col;
+      runEndCol = col + 1;
+    }
+    col += 1;
+  }
+  flushRun();
+  return tokenIndex;
 }
 
 function drawCodeLines(
@@ -485,67 +624,18 @@ function drawCodeLines(
     lineNum++
   ) {
     const line = doc.line(lineNum);
-    const text = line.text;
-    if (text.length === 0) continue;
-
-    while (tokenIndex < tokens.length && tokens[tokenIndex].to <= line.from) {
-      tokenIndex++;
-    }
-
     const y = (lineNum - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
-    let col = 0;
-    let cursor = tokenIndex;
-    let runColor = "";
-    let runStartCol = -1;
-    let runEndCol = -1;
-
-    const flushRun = () => {
-      if (runStartCol < 0 || runEndCol <= runStartCol) return;
-      ctx.fillStyle = runColor;
-      ctx.fillRect(
-        MINIMAP_CODE_PADDING_LEFT + runStartCol * MINIMAP_CHAR_WIDTH,
-        y,
-        (runEndCol - runStartCol) * MINIMAP_CHAR_WIDTH,
-        MINIMAP_CHAR_HEIGHT,
-      );
-      runStartCol = -1;
-      runEndCol = -1;
-    };
-
-    for (let i = 0; i < text.length && col < maxColumns; i++) {
-      const code = text.charCodeAt(i);
-      if (code === 9) {
-        flushRun();
-        col += tabSize - (col % tabSize);
-        continue;
-      }
-      if (code === 32 || code === 160) {
-        flushRun();
-        col += 1;
-        continue;
-      }
-
-      const pos = line.from + i;
-      while (cursor < tokens.length && tokens[cursor].to <= pos) {
-        cursor++;
-      }
-      const token = cursor < tokens.length ? tokens[cursor] : null;
-      const color =
-        token && token.from <= pos && pos < token.to
-          ? token.color
-          : palette.foreground;
-
-      if (runStartCol >= 0 && runColor === color && runEndCol === col) {
-        runEndCol = col + 1;
-      } else {
-        flushRun();
-        runColor = color;
-        runStartCol = col;
-        runEndCol = col + 1;
-      }
-      col += 1;
-    }
-    flushRun();
+    tokenIndex = drawLineTextRuns(
+      ctx,
+      line.text,
+      line.from,
+      tabSize,
+      y,
+      maxColumns,
+      tokens,
+      tokenIndex,
+      palette.foreground,
+    );
   }
 
   ctx.restore();
@@ -559,6 +649,7 @@ function drawSearchMatches(
   width: number,
   maxColumns: number,
   palette: MinimapPalette,
+  projectionSegments?: readonly VisualSegment[],
 ): void {
   if (matches.length === 0) return;
   const { doc, tabSize } = state;
@@ -568,10 +659,45 @@ function drawSearchMatches(
     const endLine = doc.lineAt(Math.max(match.from, match.to - 1));
     const isCurrent = mainSel.from === match.from && mainSel.to === match.to;
     const fill = isCurrent ? palette.searchCurrent : palette.searchMatch;
-    const fromLineNum = Math.max(layout.firstVisibleLine, startLine.number);
-    const toLineNum = Math.min(layout.lastVisibleLine, endLine.number);
     ctx.fillStyle = fill;
-    for (let lineNum = fromLineNum; lineNum <= toLineNum; lineNum++) {
+
+    if (!projectionSegments) {
+      const fromLineNum = Math.max(layout.firstVisibleLine, startLine.number);
+      const toLineNum = Math.min(layout.lastVisibleLine, endLine.number);
+      for (let lineNum = fromLineNum; lineNum <= toLineNum; lineNum++) {
+        const line = doc.line(lineNum);
+        const startOff =
+          lineNum === startLine.number ? match.from - line.from : 0;
+        const endOff =
+          lineNum === endLine.number ? match.to - line.from : line.length;
+        const startCol = columnAtOffset(
+          line.text,
+          startOff,
+          tabSize,
+          maxColumns,
+        );
+        const endCol = columnAtOffset(line.text, endOff, tabSize, maxColumns);
+        const y = (lineNum - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
+        const x = MINIMAP_CODE_PADDING_LEFT + startCol * MINIMAP_CHAR_WIDTH;
+        const w = Math.max(3, (endCol - startCol) * MINIMAP_CHAR_WIDTH);
+        ctx.fillRect(x, y, w, MINIMAP_LINE_HEIGHT);
+        ctx.fillRect(width - 5, y, 4, MINIMAP_LINE_HEIGHT);
+      }
+      continue;
+    }
+
+    let lastDrawnRow = -1;
+    for (let lineNum = startLine.number; lineNum <= endLine.number; lineNum++) {
+      const visualRow = docLineToVisualRow(projectionSegments, lineNum);
+      if (
+        visualRow === null ||
+        visualRow === lastDrawnRow ||
+        visualRow < layout.firstVisibleLine ||
+        visualRow > layout.lastVisibleLine
+      ) {
+        continue;
+      }
+      lastDrawnRow = visualRow;
       const line = doc.line(lineNum);
       const startOff =
         lineNum === startLine.number ? match.from - line.from : 0;
@@ -579,7 +705,7 @@ function drawSearchMatches(
         lineNum === endLine.number ? match.to - line.from : line.length;
       const startCol = columnAtOffset(line.text, startOff, tabSize, maxColumns);
       const endCol = columnAtOffset(line.text, endOff, tabSize, maxColumns);
-      const y = (lineNum - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
+      const y = (visualRow - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
       const x = MINIMAP_CODE_PADDING_LEFT + startCol * MINIMAP_CHAR_WIDTH;
       const w = Math.max(3, (endCol - startCol) * MINIMAP_CHAR_WIDTH);
       ctx.fillRect(x, y, w, MINIMAP_LINE_HEIGHT);
@@ -630,10 +756,33 @@ function drawDiagnostics(
   layout: MinimapLayout,
   width: number,
   palette: MinimapPalette,
+  projectionSegments?: readonly VisualSegment[],
 ): void {
   if (diagnostics.size === 0) return;
-  for (const [lineNum, level] of diagnostics) {
-    const y = (lineNum - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
+  const rows:
+    | Map<number, DiagnosticLineLevel>
+    | ReadonlyMap<number, DiagnosticLineLevel> = projectionSegments
+    ? (() => {
+        const mapped = new Map<number, DiagnosticLineLevel>();
+        for (const [docLine, level] of diagnostics) {
+          const row = docLineToVisualRow(projectionSegments, docLine);
+          if (
+            row === null ||
+            row < layout.firstVisibleLine ||
+            row > layout.lastVisibleLine
+          ) {
+            continue;
+          }
+          if (mapped.get(row) !== "error") {
+            mapped.set(row, level);
+          }
+        }
+        return mapped;
+      })()
+    : diagnostics;
+
+  for (const [visualRow, level] of rows) {
+    const y = (visualRow - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
     const color = level === "error" ? palette.error : palette.warning;
     ctx.save();
     ctx.globalAlpha = level === "error" ? 0.24 : 0.18;
@@ -642,6 +791,214 @@ function drawDiagnostics(
     ctx.globalAlpha = 0.95;
     ctx.fillRect(width - 5, y, 4, MINIMAP_LINE_HEIGHT);
     ctx.restore();
+  }
+}
+
+function drawProjectedMinimap(
+  ctx: CanvasRenderingContext2D,
+  state: EditorState,
+  projection: VisualProjection,
+  layout: MinimapLayout,
+  width: number,
+  maxColumns: number,
+  palette: MinimapPalette,
+  isInlineDiff: boolean,
+): void {
+  const { doc, tabSize } = state;
+  const { segments, originalDoc } = projection;
+  const firstRow = layout.firstVisibleLine;
+  const lastRow = layout.lastVisibleLine;
+  const startIdx = findVisualSegmentIndex(segments, firstRow);
+
+  const visibleSegments: VisualSegment[] = [];
+  const visibleDocSegments: Extract<VisualSegment, { kind: "doc" }>[] = [];
+  const visibleDocSlices: {
+    seg: Extract<VisualSegment, { kind: "doc" }>;
+    r0: number;
+    r1: number;
+    docStart: number;
+    docEnd: number;
+  }[] = [];
+  let diagMinLine = Number.POSITIVE_INFINITY;
+  let diagMaxLine = 0;
+
+  for (let i = startIdx; i < segments.length; i++) {
+    const seg = segments[i];
+    if (seg.visualStart > lastRow) break;
+    visibleSegments.push(seg);
+    if (seg.kind === "doc") {
+      visibleDocSegments.push(seg);
+      const r0 = Math.max(firstRow, seg.visualStart);
+      const r1 = Math.min(lastRow, seg.visualStart + seg.count - 1);
+      const docStart = seg.docFrom + (r0 - seg.visualStart);
+      const docEnd = seg.docFrom + (r1 - seg.visualStart);
+      visibleDocSlices.push({ seg, r0, r1, docStart, docEnd });
+      if (docStart < diagMinLine) diagMinLine = docStart;
+      if (docEnd > diagMaxLine) diagMaxLine = docEnd;
+    } else if (seg.kind === "collapsed") {
+      if (seg.docFrom < diagMinLine) diagMinLine = seg.docFrom;
+      if (seg.docTo > diagMaxLine) diagMaxLine = seg.docTo;
+    }
+  }
+
+  if (isInlineDiff) {
+    for (const seg of visibleSegments) {
+      if (
+        seg.kind !== "deleted" &&
+        !(seg.kind === "doc" && seg.diffKind !== null)
+      ) {
+        continue;
+      }
+      const r0 = Math.max(firstRow, seg.visualStart);
+      const r1 = Math.min(lastRow, seg.visualStart + seg.count - 1);
+      const y = (r0 - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
+      const h = Math.max(
+        MINIMAP_LINE_HEIGHT,
+        (r1 - r0 + 1) * MINIMAP_LINE_HEIGHT,
+      );
+      ctx.fillStyle =
+        seg.kind === "deleted" || seg.diffKind === "deleted"
+          ? palette.diffDeletedBg
+          : palette.diffAddedBg;
+      ctx.fillRect(0, y, width, h);
+    }
+  }
+
+  drawSelections(
+    ctx,
+    state,
+    layout,
+    width,
+    maxColumns,
+    palette,
+    visibleDocSegments,
+    segments,
+  );
+
+  // 仅针对未被折叠的真实可见代码片段收集语法高亮与搜索匹配，跳过可能跨上万行的折叠块。
+  let sliceIdx = 0;
+  ctx.save();
+  for (const seg of visibleSegments) {
+    if (seg.kind === "doc") {
+      const slice = visibleDocSlices[sliceIdx++];
+      const tokens = collectVisibleTokens(
+        state,
+        doc.line(slice.docStart).from,
+        doc.line(slice.docEnd).to,
+        palette,
+      );
+      let tokenIndex = 0;
+      ctx.globalAlpha = MINIMAP_CODE_ALPHA;
+      for (let row = slice.r0; row <= slice.r1; row++) {
+        const docLine = seg.docFrom + (row - seg.visualStart);
+        const line = doc.line(docLine);
+        const y = (row - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
+        tokenIndex = drawLineTextRuns(
+          ctx,
+          line.text,
+          line.from,
+          tabSize,
+          y,
+          maxColumns,
+          tokens,
+          tokenIndex,
+          palette.foreground,
+        );
+      }
+    } else if (
+      seg.kind === "deleted" &&
+      originalDoc &&
+      originalDoc.length > 0
+    ) {
+      const r0 = Math.max(firstRow, seg.visualStart);
+      const r1 = Math.min(lastRow, seg.visualStart + seg.count - 1);
+      ctx.globalAlpha = MINIMAP_CODE_ALPHA * 0.85;
+      for (let row = r0; row <= r1; row++) {
+        const origLineNum = Math.min(
+          originalDoc.lines,
+          seg.origFromLine + (row - seg.visualStart),
+        );
+        const origLine = originalDoc.line(origLineNum);
+        const y = (row - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
+        drawLineTextRuns(
+          ctx,
+          origLine.text,
+          origLine.from,
+          tabSize,
+          y,
+          maxColumns,
+          [],
+          0,
+          palette.foreground,
+        );
+      }
+    } else if (seg.kind === "collapsed") {
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = palette.foreground;
+      const y =
+        (seg.visualStart - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
+      for (let dash = 0; dash < 3; dash++) {
+        ctx.fillRect(MINIMAP_CODE_PADDING_LEFT + dash * 8, y, 5, 1);
+      }
+    }
+  }
+  ctx.restore();
+
+  if (visibleDocSlices.length > 0 && searchPanelOpen(state)) {
+    for (const slice of visibleDocSlices) {
+      const searchMatches = collectVisibleSearchMatches(
+        state,
+        doc.line(slice.docStart).from,
+        doc.line(slice.docEnd).to,
+      );
+      drawSearchMatches(
+        ctx,
+        state,
+        searchMatches,
+        layout,
+        width,
+        maxColumns,
+        palette,
+        segments,
+      );
+    }
+  }
+
+  ctx.save();
+  ctx.globalAlpha = MINIMAP_GIT_OVERVIEW_ALPHA;
+  for (const seg of visibleSegments) {
+    if (
+      seg.kind !== "deleted" &&
+      !(seg.kind === "doc" && seg.diffKind !== null)
+    ) {
+      continue;
+    }
+    const r0 = Math.max(firstRow, seg.visualStart);
+    const r1 = Math.min(lastRow, seg.visualStart + seg.count - 1);
+    const y = (r0 - 1) * MINIMAP_LINE_HEIGHT - layout.minimapScrollTop;
+    const h = Math.max(
+      MINIMAP_CHAR_HEIGHT,
+      (r1 - r0 + 1) * MINIMAP_LINE_HEIGHT,
+    );
+    const kind = seg.kind === "deleted" ? "deleted" : seg.diffKind;
+    if (kind === "deleted" || kind === "modified") {
+      ctx.fillStyle = palette.gitDeleted;
+      ctx.fillRect(1, y, 2, h);
+    }
+    if (kind === "added" || kind === "modified") {
+      ctx.fillStyle = palette.gitAdded;
+      ctx.fillRect(3, y, 2, h);
+    }
+  }
+  ctx.restore();
+
+  if (diagMinLine <= diagMaxLine) {
+    const diagnostics = collectVisibleDiagnostics(
+      state,
+      diagMinLine,
+      diagMaxLine,
+    );
+    drawDiagnostics(ctx, diagnostics, layout, width, palette, segments);
   }
 }
 
@@ -655,6 +1012,7 @@ class MinimapPlugin {
   private readonly themeObserver: MutationObserver | null;
 
   private palette: MinimapPalette | null = null;
+  private cachedProjection: VisualProjection | null | undefined = undefined;
   private lastRenderedScrollTop = -1;
   private lastCanvasWidth = 0;
   private lastCanvasHeight = 0;
@@ -753,6 +1111,9 @@ class MinimapPlugin {
 
     if (reconfigured || themeModeChanged) {
       this.palette = null;
+    }
+    if (update.docChanged || hasEffect || reconfigured || chunksChanged) {
+      this.cachedProjection = undefined;
     }
 
     if (
@@ -969,10 +1330,20 @@ class MinimapPlugin {
     };
   }
 
+  private getProjection(): VisualProjection | null {
+    if (this.cachedProjection === undefined) {
+      this.cachedProjection = buildVisualProjection(this.view.state, () =>
+        getGitChangeRanges(this.view.state),
+      );
+    }
+    return this.cachedProjection;
+  }
+
   private computeCurrentLayout(viewportHeight: number): MinimapLayout {
     const scrollDOM = this.view.scrollDOM;
+    const projection = this.getProjection();
     return computeMinimapLayout({
-      lineCount: this.view.state.doc.lines,
+      lineCount: projection ? projection.totalRows : this.view.state.doc.lines,
       viewportHeight,
       scrollTop: scrollDOM.scrollTop,
       scrollHeight: scrollDOM.scrollHeight || this.view.contentHeight,
@@ -1115,9 +1486,6 @@ class MinimapPlugin {
     this.palette = palette;
 
     const { state } = this.view;
-    const { doc, tabSize } = state;
-    const visibleFrom = doc.line(layout.firstVisibleLine).from;
-    const visibleTo = doc.line(layout.lastVisibleLine).to;
     const maxColumns = Math.max(
       1,
       Math.floor(
@@ -1125,9 +1493,29 @@ class MinimapPlugin {
           MINIMAP_CHAR_WIDTH,
       ),
     );
+    const isInlineDiff =
+      getChunks(state)?.side === "b" ||
+      state.facet(staticGitChangeRanges) !== null;
+    const projection = this.getProjection();
 
+    if (projection) {
+      drawProjectedMinimap(
+        ctx,
+        state,
+        projection,
+        layout,
+        width,
+        maxColumns,
+        palette,
+        isInlineDiff,
+      );
+      return true;
+    }
+
+    const { doc, tabSize } = state;
+    const visibleFrom = doc.line(layout.firstVisibleLine).from;
+    const visibleTo = doc.line(layout.lastVisibleLine).to;
     const gitRanges = getGitChangeRanges(state);
-    const isInlineDiff = getChunks(state)?.side === "b";
     drawDiffRangeBackgrounds(
       ctx,
       gitRanges,

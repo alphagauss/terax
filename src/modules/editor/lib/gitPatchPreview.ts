@@ -14,6 +14,8 @@ import {
 import { parsePatch } from "diff";
 import { UNIFIED_DIFF_THEME } from "./diffTheme";
 import { externalChanges } from "./externalChanges";
+import { gitChangeOverview, staticGitChangeRanges } from "./gitGutter";
+import type { QuickDiffRange } from "./quickDiff";
 
 const CONTEXT_STEP = 10;
 const ADDED_LINE = "cm-changedLine cm-gitPatchAdded";
@@ -228,11 +230,28 @@ export function buildGitPatchPreview(
     });
   }
 
+  const patchRanges: QuickDiffRange[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const cls = lines[i].className;
+    const kind =
+      cls === ADDED_LINE ? "added" : cls === REMOVED_LINE ? "deleted" : null;
+    if (!kind) continue;
+    const lineNumber = i + 1;
+    const prev = patchRanges[patchRanges.length - 1];
+    if (prev && prev.kind === kind && prev.toLine + 1 === lineNumber) {
+      prev.toLine = lineNumber;
+    } else {
+      patchRanges.push({ kind, fromLine: lineNumber, toLine: lineNumber });
+    }
+  }
+
   return {
     text: lines.map((line) => line.text).join("\n"),
     extensions: [
       externalChanges,
       EditorState.lineSeparator.of("\n"),
+      staticGitChangeRanges.of(patchRanges),
+      gitChangeOverview,
       patchGutter("oldLine"),
       patchGutter("newLine"),
       UNIFIED_DIFF_THEME,

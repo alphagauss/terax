@@ -394,6 +394,10 @@ describe("WorkingGitDiffPane", () => {
 
     const selectedText = "trailing context";
     const selectionStart = view.state.doc.toString().indexOf(selectedText);
+    Object.defineProperties(view.scrollDOM, {
+      scrollHeight: { value: 600, configurable: true },
+      clientHeight: { value: 200, configurable: true },
+    });
     await act(async () => {
       view.dispatch({
         selection: {
@@ -403,6 +407,13 @@ describe("WorkingGitDiffPane", () => {
       });
     });
     await act(async () => buttons()[1].click());
+    const patchRail =
+      view.dom.querySelector<HTMLDivElement>(".cm-changeOverview");
+    expect(patchRail?.hidden).toBe(false);
+    expect(
+      patchRail?.querySelector(".cm-changeOverview-deleted"),
+    ).not.toBeNull();
+    expect(patchRail?.querySelector(".cm-changeOverview-added")).not.toBeNull();
     expect(view.state.doc.lines).toBe(20);
     expect(view.state.doc.toString()).toContain(originalLines[8033]);
     expect(view.state.doc.toString()).toContain(originalLines[8998]);
@@ -685,3 +696,79 @@ it.each(["commit", "readonly"] as const)(
     );
   },
 );
+
+it("AI ReadonlyDiff 对长文件分散改动与整文件增删均渲染行优先概览", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  mocks.realEditor = true;
+  const originalLines = Array.from(
+    { length: 400 },
+    (_, i) => `const entry${i} = "unchanged ${i}";`,
+  );
+  const modifiedLines = [...originalLines];
+  modifiedLines[10] = 'const entry10 = "updated 10";';
+  modifiedLines[380] = 'const entry380 = "updated 380";';
+
+  const container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+
+  await act(async () => {
+    root?.render(
+      <ReadonlyDiff
+        path="src/large.ts"
+        before={originalLines.join("\n")}
+        after={modifiedLines.join("\n")}
+        focusable
+      />,
+    );
+  });
+
+  const readonlyEditor = container.querySelector<HTMLElement>(".cm-editor");
+  const readonlyView = readonlyEditor && EditorView.findFromDOM(readonlyEditor);
+  if (!readonlyView) throw new Error("missing ReadonlyDiff view");
+  expect(getChunks(readonlyView.state)?.chunks).toHaveLength(2);
+
+  Object.defineProperties(readonlyView.scrollDOM, {
+    scrollHeight: { value: 600, configurable: true },
+    clientHeight: { value: 200, configurable: true },
+  });
+  await act(async () => {
+    readonlyView.dispatch({ selection: { anchor: 0 } });
+  });
+  const readonlyRail =
+    readonlyView.dom.querySelector<HTMLDivElement>(".cm-changeOverview");
+  expect(readonlyRail?.hidden).toBe(false);
+  expect(
+    readonlyRail?.querySelectorAll(".cm-changeOverview-deleted"),
+  ).toHaveLength(2);
+  expect(
+    readonlyRail?.querySelectorAll(".cm-changeOverview-added"),
+  ).toHaveLength(2);
+
+  // 整文件新增时渲染纯绿概览且正文不包裹 diff 行色块。
+  await act(async () => {
+    root?.render(
+      <ReadonlyDiff
+        path="src/new.ts"
+        before=""
+        after={"first\nsecond"}
+        focusable
+      />,
+    );
+  });
+  const addedEditor = container.querySelector<HTMLElement>(".cm-editor");
+  const addedView = addedEditor && EditorView.findFromDOM(addedEditor);
+  if (!addedView) throw new Error("missing added ReadonlyDiff view");
+  Object.defineProperties(addedView.scrollDOM, {
+    scrollHeight: { value: 600, configurable: true },
+    clientHeight: { value: 200, configurable: true },
+  });
+  await act(async () => {
+    addedView.dispatch({ effects: EditorView.scrollIntoView(0) });
+  });
+  const addedRail =
+    addedView.dom.querySelector<HTMLDivElement>(".cm-changeOverview");
+  expect(addedRail?.hidden).toBe(false);
+  expect(addedRail?.querySelector(".cm-changeOverview-added")).not.toBeNull();
+  expect(addedRail?.querySelector(".cm-changeOverview-deleted")).toBeNull();
+  expect(container.querySelectorAll(".cm-changedLine")).toHaveLength(0);
+});

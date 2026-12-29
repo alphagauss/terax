@@ -6,6 +6,7 @@
 // @vitest-environment happy-dom
 
 import { setDiagnostics } from "@codemirror/lint";
+import { uncollapseUnchanged, unifiedMergeView } from "@codemirror/merge";
 import {
   openSearchPanel,
   search,
@@ -571,5 +572,91 @@ describe("minimap CodeMirror integration", () => {
     expect(
       (ctx.clearRect as ReturnType<typeof vi.fn>).mock.calls.length,
     ).toBeGreaterThan(clearsBeforeLostUpdate);
+  });
+
+  it("projects unified diff deletion blocks and collapsed unchanged sections accurately", () => {
+    const { fillCalls } = setupCanvasAndRaf();
+    const baseLines = Array.from(
+      { length: 120 },
+      (_, i) => `const item${i} = ${i};`,
+    );
+    const modLines = [...baseLines];
+    // 在第 51 行处删除 20 行并替换为 2 行，前后未改动区间由 collapseUnchanged 折叠。
+    modLines.splice(50, 20, "const nextA = 1;", "const nextB = 2;");
+
+    const parent = document.createElement("div");
+    document.body.append(parent);
+
+    view = new EditorView({
+      parent,
+      state: EditorState.create({
+        doc: modLines.join("\n"),
+        extensions: [
+          search(),
+          unifiedMergeView({
+            original: baseLines.join("\n"),
+            mergeControls: false,
+            gutter: false,
+            collapseUnchanged: { margin: 3, minSize: 6 },
+          }),
+          minimapCompartment.of(minimapExtension()),
+        ],
+      }),
+    });
+
+    mockEditorGeometry(view, {
+      width: 640,
+      height: 300,
+      scrollHeight: 600,
+      clientHeight: 300,
+    });
+    view.dom.style.setProperty(
+      "--diff-removed-line-background",
+      "rgb(90, 10, 10)",
+    );
+    view.dom.style.setProperty(
+      "--diff-inserted-line-background",
+      "rgb(10, 90, 10)",
+    );
+    view.dom.style.setProperty("--search-match-background", "rgb(220, 180, 0)");
+    openSearchPanel(view);
+    // 搜索 "const"：折叠段中有上百处匹配，但仅应绘制当前未折叠可见行内的匹配，不绘制到折叠条上。
+    view.dispatch({
+      selection: { anchor: 1 },
+      effects: setSearchQuery.of(new SearchQuery({ search: "const" })),
+    });
+
+    const slider = view.dom.querySelector<HTMLDivElement>(".cm-minimap-slider");
+    if (!slider) throw new Error("missing minimap slider");
+    // 折叠态共 1 + 3 + 20(删除) + 2(新增) + 3 + 1 = 30 个视觉行，总高 90px < 视口 300px。
+    const collapsedSliderHeight = Number.parseFloat(slider.style.height);
+    expect(collapsedSliderHeight).toBeCloseTo(
+      (300 / 600) * (30 * MINIMAP_LINE_HEIGHT),
+    );
+
+    const searchOnFirstCollapsedRow = fillCalls.find(
+      (call) => call.fillStyle === "rgb(220, 180, 0)" && call.y === 0,
+    );
+    const searchOnVisibleAddedRow = fillCalls.find(
+      (call) =>
+        call.fillStyle === "rgb(220, 180, 0)" &&
+        call.y === 24 * MINIMAP_LINE_HEIGHT,
+    );
+    expect(searchOnFirstCollapsedRow).toBeUndefined();
+    expect(searchOnVisibleAddedRow).toBeDefined();
+
+    const deletedBg = fillCalls.find(
+      (call) => call.fillStyle === "rgb(90, 10, 10)" && call.w === 100,
+    );
+    const addedBg = fillCalls.find(
+      (call) => call.fillStyle === "rgb(10, 90, 10)" && call.w === 100,
+    );
+    expect(deletedBg?.h).toBe(20 * MINIMAP_LINE_HEIGHT);
+    expect(addedBg?.h).toBe(2 * MINIMAP_LINE_HEIGHT);
+
+    // 展开顶部折叠块后，总视觉行增加，滑块高度同步重算。
+    view.dispatch({ effects: uncollapseUnchanged.of(0) });
+    const expandedSliderHeight = Number.parseFloat(slider.style.height);
+    expect(expandedSliderHeight).toBeGreaterThan(collapsedSliderHeight);
   });
 });

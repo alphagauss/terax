@@ -1,5 +1,9 @@
 /** 审批、轮末预览与整轮页面共用的只读 Diff，内容只来自不可变快照。 */
 
+import {
+  addedFileDiff,
+  deletedFileDiff,
+} from "@/modules/editor/lib/deletedFileDiff";
 import { unifiedDiffLineNumbers } from "@/modules/editor/lib/unifiedDiffLineNumbers";
 import {
   scrollUnifiedDiffToFirstChange,
@@ -13,6 +17,8 @@ import {
   READONLY_EXTENSIONS,
 } from "@/modules/editor/lib/extensions";
 import { openEditorFindPanel } from "@/modules/editor/lib/find/editorFindPanel";
+import { GIT_DIFF_CONFIG } from "@/modules/editor/lib/gitDiffConfig";
+import { gitChangeOverview } from "@/modules/editor/lib/gitGutter";
 import {
   resolveLanguage,
   resolveLanguageSync,
@@ -88,16 +94,20 @@ export const ReadonlyDiff = forwardRef<
       languageCompartment.of(lang ?? []),
       ...(focusable ? FOCUSABLE_READONLY_EXTENSIONS : READONLY_EXTENSIONS),
       ...(isWholeFileChange
-        ? []
+        ? preview
+          ? []
+          : [isWholeFileDeletion ? deletedFileDiff : addedFileDiff]
         : [
             unifiedMergeView({
               original: before,
+              diffConfig: GIT_DIFF_CONFIG,
               mergeControls: false,
               highlightChanges: true,
               gutter: false,
               syntaxHighlightDeletions: true,
               collapseUnchanged: { margin: 3, minSize: 6 },
             }),
+            ...(preview ? [] : [gitChangeOverview]),
             unifiedDiffLineNumbers,
             UNIFIED_DIFF_THEME,
           ]),
@@ -115,7 +125,7 @@ export const ReadonlyDiff = forwardRef<
           ]
         : []),
     ],
-    [before, focusable, isWholeFileChange, lang, preview],
+    [before, focusable, isWholeFileChange, isWholeFileDeletion, lang, preview],
   );
   useImperativeHandle(ref, () => ({
     open: () => {

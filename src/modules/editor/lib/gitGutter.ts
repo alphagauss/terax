@@ -4,6 +4,12 @@
  */
 
 import {
+  buildRangeOverviewMarkers,
+  buildStateOverviewMarkers,
+  collectFoldedLineSpans,
+  type OverviewMarker,
+} from "@/modules/editor/lib/diffGeometry";
+import {
   buildQuickDiff,
   type QuickDiffRange,
   type QuickDiffSnapshot,
@@ -37,12 +43,23 @@ export const wholeFileDiffKind = Facet.define<
   combine: (values) => (values.length > 0 ? values[values.length - 1] : null),
 });
 
-/** 读取当前编辑器状态的 Git 变更行区间，兼容实时 Quick Diff、内联 MergeView 与整文件增删。 */
+/** 为大文件补丁预览等非 MergeView 只读视图提供静态变更行区间。 */
+export const staticGitChangeRanges = Facet.define<
+  readonly QuickDiffRange[],
+  readonly QuickDiffRange[] | null
+>({
+  combine: (values) => (values.length > 0 ? values[values.length - 1] : null),
+});
+
+/** 读取当前编辑器状态的 Git 变更行区间，兼容实时 Quick Diff、补丁预览、内联 MergeView 与整文件增删。 */
 export function getGitChangeRanges(
   state: EditorState,
 ): readonly QuickDiffRange[] {
   const snapshot = state.field(quickDiffField, false);
   if (snapshot) return snapshot.ranges;
+
+  const staticRanges = state.facet(staticGitChangeRanges);
+  if (staticRanges) return staticRanges;
 
   const wholeKind = state.facet(wholeFileDiffKind);
   if (wholeKind) {
@@ -93,9 +110,48 @@ const markers = {
   deleted: new ChangeMarker("deleted"),
 };
 
+const renderedOverviewKeys = new WeakMap<HTMLDivElement, string>();
+
 /** 判断元素是否存在需要滚动条承载的纵向溢出。 */
 export function hasVerticalScroll(element: HTMLElement): boolean {
   return element.scrollHeight > element.clientHeight;
+}
+
+/** 将归一化概览标记渲染到滚动条底部的 rail，内容未变时跳过 DOM 重建。 */
+export function renderOverviewMarkers(
+  rail: HTMLDivElement,
+  markers: readonly OverviewMarker[],
+  scrollElement: HTMLElement,
+): void {
+  if (markers.length === 0) {
+    rail.hidden = true;
+    if (renderedOverviewKeys.get(rail) !== "") {
+      rail.replaceChildren();
+      renderedOverviewKeys.set(rail, "");
+    }
+    return;
+  }
+
+  if (!hasVerticalScroll(scrollElement)) {
+    rail.hidden = true;
+    return;
+  }
+
+  rail.hidden = false;
+  const nextKey = markers
+    .map((m) => `${m.kind}:${m.top.toFixed(4)}:${m.height.toFixed(4)}`)
+    .join("|");
+  if (renderedOverviewKeys.get(rail) === nextKey) return;
+
+  rail.replaceChildren();
+  for (const item of markers) {
+    const marker = document.createElement("span");
+    marker.className = `cm-changeOverview-${item.kind}`;
+    marker.style.top = `${item.top}%`;
+    marker.style.height = `${item.height}%`;
+    rail.append(marker);
+  }
+  renderedOverviewKeys.set(rail, nextKey);
 }
 
 /** 绘制 Git 变更概览，并在编辑器无需纵向滚动时隐藏整个 rail。 */
@@ -104,46 +160,32 @@ export function renderGitChangeOverview(
   rail: HTMLDivElement,
   ranges: readonly QuickDiffRange[],
   scrollElement: HTMLElement = view.scrollDOM,
-) {
-  rail.replaceChildren();
-  rail.hidden = ranges.length === 0 || !hasVerticalScroll(scrollElement);
-  if (rail.hidden) return;
-
-  const contentHeight = Math.max(view.contentHeight, 1);
-  for (const range of ranges) {
-    const firstLine = view.state.doc.line(
-      Math.max(1, Math.min(range.fromLine, view.state.doc.lines)),
-    );
-    const lastLine = view.state.doc.line(
-      Math.max(1, Math.min(range.toLine, view.state.doc.lines)),
-    );
-    const firstBlock = view.lineBlockAt(firstLine.from);
-    const lastBlock = view.lineBlockAt(lastLine.to);
-    const top = (firstBlock.top / contentHeight) * 100;
-    const bottom = ((lastBlock.top + lastBlock.height) / contentHeight) * 100;
-    const kinds =
-      range.kind === "modified"
-        ? (["deleted", "added"] as const)
-        : ([range.kind] as const);
-    for (const kind of kinds) {
-      const marker = document.createElement("span");
-      marker.className = `cm-changeOverview-${kind}`;
-      marker.style.top = `${top}%`;
-      marker.style.height = `${Math.max(0, bottom - top)}%`;
-      rail.append(marker);
-    }
-  }
+): void {
+  const markers = buildRangeOverviewMarkers(
+    view.state.doc.lines,
+    ranges,
+    collectFoldedLineSpans(view.state),
+  );
+  renderOverviewMarkers(rail, markers, scrollElement);
 }
 
 class ChangeOverview {
   private readonly rail: HTMLDivElement;
+  private readonly resizeObserver: ResizeObserver | null;
+  private cachedMarkers: readonly OverviewMarker[] | null = null;
 
   constructor(private readonly view: EditorView) {
     this.rail = document.createElement("div");
     this.rail.className = "cm-changeOverview";
     this.rail.setAttribute("aria-hidden", "true");
     view.dom.append(this.rail);
-    this.render();
+    this.resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => this.render(false))
+        : null;
+    this.resizeObserver?.observe(view.scrollDOM);
+    this.resizeObserver?.observe(view.contentDOM);
+    this.render(true);
   }
 
   update(update: ViewUpdate) {
@@ -151,26 +193,38 @@ class ChangeOverview {
     const previousField = update.startState.field(quickDiffField, false);
     const currentChunks = getChunks(update.state)?.chunks;
     const previousChunks = getChunks(update.startState)?.chunks;
-    if (
+    const staticChanged =
+      update.state.facet(staticGitChangeRanges) !==
+        update.startState.facet(staticGitChangeRanges) ||
+      update.state.facet(wholeFileDiffKind) !==
+        update.startState.facet(wholeFileDiffKind);
+    const hasEffectOrReconfig = update.transactions.some(
+      (tr) => tr.effects.length > 0 || tr.reconfigured,
+    );
+    const markersDirty =
       update.docChanged ||
-      update.geometryChanged ||
       currentField !== previousField ||
-      currentChunks !== previousChunks
-    ) {
-      this.render();
+      currentChunks !== previousChunks ||
+      staticChanged ||
+      hasEffectOrReconfig;
+
+    if (markersDirty || update.geometryChanged) {
+      this.render(markersDirty);
     }
   }
 
   destroy() {
+    this.resizeObserver?.disconnect();
     this.rail.remove();
   }
 
-  private render() {
-    renderGitChangeOverview(
-      this.view,
-      this.rail,
-      getGitChangeRanges(this.view.state),
-    );
+  private render(recompute: boolean) {
+    if (recompute || this.cachedMarkers === null) {
+      this.cachedMarkers = buildStateOverviewMarkers(this.view.state, () =>
+        getGitChangeRanges(this.view.state),
+      );
+    }
+    renderOverviewMarkers(this.rail, this.cachedMarkers, this.view.scrollDOM);
   }
 }
 

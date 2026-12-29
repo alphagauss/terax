@@ -7,6 +7,7 @@ import {
   type FileEditSnapshot,
   type FileEditFile,
 } from "@/modules/ai/lib/fileEdits";
+import { GIT_DIFF_CONFIG } from "@/modules/editor/lib/gitDiffConfig";
 
 /** 与只读 Diff 使用相同的修改区间和行数口径。 */
 export function computeLineStats(
@@ -18,7 +19,7 @@ export function computeLineStats(
   const before = Text.of(original.split(/\r\n?|\n/));
   const after = Text.of(proposed.split(/\r\n?|\n/));
   // 使用行级区间，同一行中的多个字符修改只能计为一行。
-  for (const change of Chunk.build(before, after)) {
+  for (const change of Chunk.build(before, after, GIT_DIFF_CONFIG)) {
     removed += countLines(
       before.sliceString(change.fromA, Math.min(change.toA, before.length)),
     );

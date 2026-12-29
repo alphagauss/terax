@@ -40,10 +40,13 @@ import {
   wrapCompartment,
 } from "./lib/extensions";
 import { openEditorFindPanel } from "./lib/find/editorFindPanel";
+import {
+  buildSplitOverviewMarkers,
+  type OverviewMarker,
+} from "./lib/diffGeometry";
 import { GIT_DIFF_CONFIG } from "./lib/gitDiffConfig";
-import { renderGitChangeOverview } from "./lib/gitGutter";
+import { renderOverviewMarkers } from "./lib/gitGutter";
 import { resolveLanguage, resolveLanguageSync } from "./lib/languageResolver";
-import { rangesFromChunks } from "./lib/quickDiff";
 import { useEditorThemeExt } from "./lib/useEditorThemeExt";
 import "./SplitDiffView.css";
 
@@ -178,17 +181,21 @@ export const SplitDiffView = forwardRef<FindHandle, SplitDiffViewProps>(
 
       let cancelled = false;
       let railFrame = 0;
+      let cachedChunks: MergeView["chunks"] | null = null;
+      let cachedMarkers: OverviewMarker[] = [];
       const renderRail = () => {
         const view = viewRef.current;
         const rail = railRef.current;
-        if (view && rail) {
-          renderGitChangeOverview(
-            view.b,
-            rail,
-            rangesFromChunks(view.a.state.doc, view.b.state.doc, view.chunks),
-            view.dom,
+        if (!view || !rail) return;
+        if (cachedChunks !== view.chunks) {
+          cachedChunks = view.chunks;
+          cachedMarkers = buildSplitOverviewMarkers(
+            view.a.state.doc,
+            view.b.state.doc,
+            view.chunks,
           );
         }
+        renderOverviewMarkers(rail, cachedMarkers, view.dom);
       };
       const scheduleRail = () => {
         cancelAnimationFrame(railFrame);

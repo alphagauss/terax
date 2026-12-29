@@ -5,7 +5,7 @@
 import { Change, diff, type DiffConfig } from "@codemirror/merge";
 import { diffLines } from "diff";
 
-const LINE_DIFF_TIMEOUT_MS = 25;
+const LINE_DIFF_TIMEOUT_MS = 100;
 const CHARACTER_DIFF_CONFIG = { scanLimit: 500, timeout: 5 };
 const MAX_REFINEMENT_CHARS = 512;
 
