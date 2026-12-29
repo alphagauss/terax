@@ -328,6 +328,7 @@ pub fn run() {
             commands::sessions::ai_session_run_acquire,
             commands::sessions::ai_session_run_release,
             commands::store::shared_store_read,
+            commands::store::shared_store_snapshot,
             commands::store::shared_store_set,
             commands::store::shared_store_delete,
             commands::store::shared_store_mutate,

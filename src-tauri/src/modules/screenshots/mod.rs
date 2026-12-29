@@ -94,9 +94,13 @@ pub fn initialize(app: &tauri::AppHandle) {
     }
     let handle = app.clone();
     let listener = app.listen("terax://shared-store-changed", move |event| {
+        // 截图全局快捷键由原生侧从磁盘读取权威配置，仅响应已落盘的提交与文件变更通知。
         let settings_changed = serde_json::from_str::<serde_json::Value>(event.payload())
             .ok()
-            .is_some_and(|value| value["store"] == "settings");
+            .is_some_and(|value| {
+                value["store"] == "settings"
+                    && matches!(value["source"].as_str(), Some("commit" | "watcher"))
+            });
         if settings_changed {
             let app = handle.clone();
             let _ = handle.run_on_main_thread(move || refresh_shortcut(&app));
@@ -487,7 +491,8 @@ pub async fn screenshot_configure(window: WebviewWindow, patch: ConfigPatch) -> 
         crate::adapters::tauri::store::DesktopStoreEvents(window.app_handle().clone()),
         "settings".into(),
         patch.into_mutations(),
-    )
+    )?;
+    Ok(())
 }
 
 #[tauri::command]

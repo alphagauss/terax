@@ -8,7 +8,7 @@
 use crate::modules::storage::write_atomic;
 use crate::modules::storage::FileLock;
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
@@ -27,12 +27,48 @@ pub const STORES: &[(&str, &str)] = &[
     ("ui-layout", "terax-ui-layout.json"),
     ("keys-epoch", "terax-keys-epoch.json"),
 ];
-#[derive(Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 /// 一次共享存储批量提交中的精确键变更。
 pub enum SharedStoreMutation {
     Set { key: String, value: Value },
     Delete { key: String },
+}
+
+impl SharedStoreMutation {
+    /// 返回本次变更对应的配置键名。
+    pub fn key(&self) -> &str {
+        match self {
+            Self::Set { key, .. } | Self::Delete { key } => key,
+        }
+    }
+
+    /// 将单条变更应用到内存配置映射。
+    pub fn apply(self, map: &mut Map<String, Value>) {
+        match self {
+            Self::Set { key, value } => {
+                map.insert(key, value);
+            }
+            Self::Delete { key } => {
+                map.remove(&key);
+            }
+        }
+    }
+}
+
+/// 一次共享存储原子提交前后的修订指纹，供同进程快速合并与变更收敛。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharedStoreCommit {
+    pub base_revision: String,
+    pub revision: String,
+}
+
+/// 共享存储的磁盘快照及其修订指纹。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedStoreSnapshot {
+    pub values: Map<String, Value>,
+    pub revision: String,
 }
 
 fn filename(store: &str) -> Result<String, String> {
@@ -61,17 +97,32 @@ fn lock_path(root: &Path, store: &str) -> Result<PathBuf, String> {
     Ok(root.join(format!("{}.lock", filename(store)?)))
 }
 
-fn read_map(path: &Path) -> Result<Map<String, Value>, String> {
-    if !path.exists() {
-        return Ok(Map::new());
-    }
-    let bytes = fs::read(path).map_err(|error| error.to_string())?;
+fn revision_from_bytes(bytes: &[u8]) -> String {
+    let mut hasher = DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    format!("{:016x}:{}", hasher.finish(), bytes.len())
+}
+
+fn read_map_with_revision(path: &Path) -> Result<(Map<String, Value>, String), String> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((Map::new(), "missing".to_string()));
+        }
+        Err(error) => return Err(error.to_string()),
+    };
+    let rev = revision_from_bytes(&bytes);
     let value: Value = serde_json::from_slice(&bytes)
         .map_err(|error| format!("shared store {} is invalid: {error}", path.display()))?;
-    value
+    let map = value
         .as_object()
         .cloned()
-        .ok_or_else(|| format!("shared store {} must contain an object", path.display()))
+        .ok_or_else(|| format!("shared store {} must contain an object", path.display()))?;
+    Ok((map, rev))
+}
+
+fn read_map(path: &Path) -> Result<Map<String, Value>, String> {
+    Ok(read_map_with_revision(path)?.0)
 }
 
 /// 从白名单共享存储读取并反序列化一个键。
@@ -90,17 +141,24 @@ fn mutate<T>(
     root: &Path,
     store: &str,
     mutation: impl FnOnce(&mut Map<String, Value>) -> T,
-) -> Result<T, String> {
+) -> Result<(T, SharedStoreCommit), String> {
     fs::create_dir_all(root).map_err(|error| error.to_string())?;
     let _lock = FileLock::acquire(&lock_path(root, store)?, Duration::from_secs(5))
         .map_err(|error| error.to_string())?
         .ok_or_else(|| format!("shared store {store} is busy"))?;
     let path = store_path(root, store)?;
-    let mut map = read_map(&path)?;
+    let (mut map, base_revision) = read_map_with_revision(&path)?;
     let result = mutation(&mut map);
     let bytes = serde_json::to_vec(&map).map_err(|error| error.to_string())?;
     write_atomic(&path, &bytes).map_err(|error| error.to_string())?;
-    Ok(result)
+    let revision = revision_from_bytes(&bytes);
+    Ok((
+        result,
+        SharedStoreCommit {
+            base_revision,
+            revision,
+        },
+    ))
 }
 
 /// 在 Custom Agent 配置锁内校验定义存在并执行会话操作。
@@ -142,8 +200,8 @@ pub(crate) fn delete_ai_agent_with<T>(
     operation: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
     let root = store_dir("ai-agents")?;
-    let result = delete_ai_agent_at(&root, agent_id, operation)?;
-    events.changed("ai-agents")?;
+    let (result, revision) = delete_ai_agent_at(&root, agent_id, operation)?;
+    events.changed("ai-agents", &revision)?;
     Ok(result)
 }
 
@@ -151,7 +209,7 @@ fn delete_ai_agent_at<T>(
     root: &Path,
     agent_id: &str,
     operation: impl FnOnce() -> Result<T, String>,
-) -> Result<T, String> {
+) -> Result<(T, String), String> {
     if agent_id.is_empty() || agent_id.starts_with("builtin:") {
         return Err("CUSTOM_AGENT_ID_INVALID".to_string());
     }
@@ -169,7 +227,7 @@ fn delete_ai_agent_at<T>(
     map.remove(&key);
     let bytes = serde_json::to_vec(&map).map_err(|error| error.to_string())?;
     write_atomic(&path, &bytes).map_err(|error| error.to_string())?;
-    Ok(result)
+    Ok((result, revision_from_bytes(&bytes)))
 }
 
 /// 校验并应用一组精确的键变更。
@@ -179,22 +237,11 @@ fn apply_mutations(
     map: &mut Map<String, Value>,
     mutations: Vec<SharedStoreMutation>,
 ) -> Result<(), String> {
-    if mutations.iter().any(|mutation| match mutation {
-        SharedStoreMutation::Set { key, .. } | SharedStoreMutation::Delete { key } => {
-            key.is_empty()
-        }
-    }) {
+    if mutations.iter().any(|mutation| mutation.key().is_empty()) {
         return Err("shared store key cannot be empty".to_string());
     }
     for mutation in mutations {
-        match mutation {
-            SharedStoreMutation::Set { key, value } => {
-                map.insert(key, value);
-            }
-            SharedStoreMutation::Delete { key } => {
-                map.remove(&key);
-            }
-        }
+        mutation.apply(map);
     }
     Ok(())
 }
@@ -210,27 +257,72 @@ fn validate_record_delete(store: &str, key: &str) -> Result<(), String> {
 /// 更新凭据修订并通知宿主重新读取，普通配置中不保存秘密。
 pub fn bump_keys_epoch(events: &dyn StoreEvents) -> Result<(), String> {
     let root = store_dir("keys-epoch")?;
-    mutate(&root, "keys-epoch", |map| {
+    let (_, commit) = mutate(&root, "keys-epoch", |map| {
         map.insert(
             "epoch".to_string(),
             Value::from(uuid::Uuid::new_v4().to_string()),
         );
     })?;
-    events.changed("keys-epoch")
+    events.changed("keys-epoch", &commit.revision)
 }
 
 fn revision(path: &Path) -> String {
     let Ok(bytes) = fs::read(path) else {
         return "missing".to_string();
     };
-    let mut hasher = DefaultHasher::new();
-    bytes.hash(&mut hasher);
-    format!("{:016x}:{}", hasher.finish(), bytes.len())
+    revision_from_bytes(&bytes)
 }
 
 /// 读取白名单配置或状态记录，不接受任意磁盘路径。
 pub fn shared_store_read(store: String) -> Result<Map<String, Value>, String> {
     read_map(&store_path(&store_dir(&store)?, &store)?)
+}
+
+/// 读取白名单配置快照及其当前修订指纹，避免分两次读盘出现窗口期不一致。
+pub fn shared_store_snapshot(store: &str) -> Result<SharedStoreSnapshot, String> {
+    let (values, revision) = read_map_with_revision(&store_path(&store_dir(store)?, store)?)?;
+    Ok(SharedStoreSnapshot { values, revision })
+}
+
+/// 校验整批精确键变更，供异步落盘前的进程内乐观广播前置校验。
+pub fn validate_mutations(store: &str, mutations: &[SharedStoreMutation]) -> Result<(), String> {
+    filename(store)?;
+    for mutation in mutations {
+        match mutation {
+            SharedStoreMutation::Set { key, value } => {
+                if key.is_empty() {
+                    return Err("shared store key cannot be empty".to_string());
+                }
+                validate_record_set(store, key, value)?;
+            }
+            SharedStoreMutation::Delete { key } => {
+                if key.is_empty() {
+                    return Err("shared store key cannot be empty".to_string());
+                }
+                validate_record_delete(store, key)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 仅执行加锁、校验和原子落盘，不触发事件广播，返回提交前后的修订指纹。
+pub fn commit_mutations(
+    store: &str,
+    mutations: Vec<SharedStoreMutation>,
+) -> Result<SharedStoreCommit, String> {
+    validate_mutations(store, &mutations)?;
+    let root = store_dir(store)?;
+    if mutations.is_empty() {
+        let rev = revision(&store_path(&root, store)?);
+        return Ok(SharedStoreCommit {
+            base_revision: rev.clone(),
+            revision: rev,
+        });
+    }
+    let (applied, commit) = mutate(&root, store, |map| apply_mutations(map, mutations))?;
+    applied?;
+    Ok(commit)
 }
 
 /// 在所有单键与批量写入入口校验网络配置，不能把代理密码写入普通存储。
@@ -261,16 +353,8 @@ pub fn shared_store_set(
     store: String,
     key: String,
     value: Value,
-) -> Result<(), String> {
-    if key.is_empty() {
-        return Err("shared store key cannot be empty".to_string());
-    }
-    validate_record_set(&store, &key, &value)?;
-    let root = store_dir(&store)?;
-    mutate(&root, &store, |map| {
-        map.insert(key, value);
-    })?;
-    events.changed(&store)
+) -> Result<String, String> {
+    shared_store_mutate(events, store, vec![SharedStoreMutation::Set { key, value }])
 }
 
 /// 删除一个配置键，并保留业务所有者要求的级联边界。
@@ -278,16 +362,8 @@ pub fn shared_store_delete(
     events: impl StoreEvents,
     store: String,
     key: String,
-) -> Result<(), String> {
-    if key.is_empty() {
-        return Err("shared store key cannot be empty".to_string());
-    }
-    validate_record_delete(&store, &key)?;
-    let root = store_dir(&store)?;
-    mutate(&root, &store, |map| {
-        map.remove(&key);
-    })?;
-    events.changed(&store)
+) -> Result<String, String> {
+    shared_store_mutate(events, store, vec![SharedStoreMutation::Delete { key }])
 }
 
 /// 在一次锁内应用明确列出的键变更，不执行整表覆盖。
@@ -295,21 +371,13 @@ pub fn shared_store_mutate(
     events: impl StoreEvents,
     store: String,
     mutations: Vec<SharedStoreMutation>,
-) -> Result<(), String> {
+) -> Result<String, String> {
     if mutations.is_empty() {
-        return Ok(());
+        return shared_store_revision(store);
     }
-    for mutation in &mutations {
-        if let SharedStoreMutation::Set { key, value } = mutation {
-            validate_record_set(&store, key, value)?;
-        }
-        if let SharedStoreMutation::Delete { key } = mutation {
-            validate_record_delete(&store, key)?;
-        }
-    }
-    let root = store_dir(&store)?;
-    mutate(&root, &store, |map| apply_mutations(map, mutations))??;
-    events.changed(&store)
+    let commit = commit_mutations(&store, mutations)?;
+    events.changed(&store, &commit.revision)?;
+    Ok(commit.revision)
 }
 
 /// 返回配置修订指纹，供跨窗口事件合并后检查最新值。
@@ -320,7 +388,7 @@ pub fn shared_store_revision(store: String) -> Result<String, String> {
 /// 已提交配置的通知出口；持久化和验证不依赖窗口。
 pub trait StoreEvents {
     /// 通知订阅者重新读取对应配置，协议状态不参与广播。
-    fn changed(&self, store: &str) -> Result<(), String>;
+    fn changed(&self, store: &str, revision: &str) -> Result<(), String>;
 }
 
 #[cfg(test)]
@@ -570,5 +638,63 @@ mod tests {
         let map = read_map(&dir.path().join("terax-settings.json")).unwrap();
         assert_eq!(map.get("from-a"), Some(&Value::Bool(true)));
         assert_eq!(map.get("from-b"), Some(&Value::Bool(true)));
+    }
+
+    #[test]
+    fn commit_mutations_tracks_base_and_next_revisions() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, first) = mutate(dir.path(), "settings", |map| {
+            map.insert("theme".to_string(), Value::from("light"));
+        })
+        .unwrap();
+        assert_eq!(first.base_revision, "missing");
+        assert_ne!(first.revision, "missing");
+
+        let (_, second) = mutate(dir.path(), "settings", |map| {
+            map.insert("theme".to_string(), Value::from("dark"));
+        })
+        .unwrap();
+        assert_eq!(second.base_revision, first.revision);
+        assert_ne!(second.revision, first.revision);
+
+        let (snapshot_map, snapshot_rev) =
+            read_map_with_revision(&dir.path().join("terax-settings.json")).unwrap();
+        assert_eq!(snapshot_rev, second.revision);
+        assert_eq!(snapshot_map.get("theme"), Some(&Value::from("dark")));
+    }
+
+    #[test]
+    fn validate_mutations_rejects_disallowed_store_and_invalid_entries() {
+        assert!(validate_mutations(
+            "unknown-store",
+            &[SharedStoreMutation::Set {
+                key: "a".to_string(),
+                value: Value::Bool(true),
+            }],
+        )
+        .is_err());
+        assert!(validate_mutations(
+            "settings",
+            &[SharedStoreMutation::Set {
+                key: String::new(),
+                value: Value::Bool(true),
+            }],
+        )
+        .is_err());
+        assert!(validate_mutations(
+            "ai-agents",
+            &[SharedStoreMutation::Delete {
+                key: "agent:custom".to_string(),
+            }],
+        )
+        .is_err());
+        assert!(validate_mutations(
+            "settings",
+            &[SharedStoreMutation::Set {
+                key: "theme".to_string(),
+                value: Value::from("dark"),
+            }],
+        )
+        .is_ok());
     }
 }
