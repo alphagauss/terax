@@ -9,7 +9,7 @@
   --tok-function: #795e26;
   --tok-type: #267f99;
   --tok-property: #001080;
-  --tok-operator: #24292f;
+  --tok-operator: #262626;
   --tok-comment: #008000;
   --tok-comment-style: normal;
   --tok-string: #a31515;
@@ -21,7 +21,7 @@
   --tok-tag-bracket: #800000;
   --tok-attr: #e50000;
   --tok-attr-value: #0000ff;
-  --tok-punctuation: #24292f;
+  --tok-punctuation: #262626;
   --tok-heading: #800000;
   --tok-link: #0969da;
   --tok-invalid: #cf222e;
