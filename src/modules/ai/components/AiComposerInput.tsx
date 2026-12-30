@@ -245,6 +245,7 @@ export function AiComposerInput() {
               onSelect={updateTrigger}
               onPaste={clipboard.onPaste}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 clipboard.onKeyDown(e);
                 if (pickerOpen) {
                   const items = fileTrigger ? filteredFiles : filteredItems;

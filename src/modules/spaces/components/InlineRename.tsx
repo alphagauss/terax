@@ -42,6 +42,7 @@ export function InlineRename({
       )}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         if (e.key === "Enter") finish(() => onCommit(e.currentTarget.value));
         else if (e.key === "Escape") finish(onCancel);
       }}

@@ -7,6 +7,7 @@
 import { quoteShellArg } from "@/lib/shellQuote";
 import type { EditorFormatter } from "@/modules/settings/store";
 import { currentWorkspaceEnv } from "@/modules/workspace";
+import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -196,5 +197,6 @@ export function applyFormattedContent(view: EditorView, next: string): void {
   }
   view.dispatch({
     changes: { from: start, to: endCur, insert: next.slice(start, endNext) },
+    annotations: isolateHistory.of("full"),
   });
 }

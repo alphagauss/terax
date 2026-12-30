@@ -189,6 +189,7 @@ export const WebPreviewAddressBar = forwardRef<
             className="h-7 w-full bg-muted/60 px-2 placeholder:text-muted-foreground/70"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter") {
                 e.preventDefault();
                 submit();

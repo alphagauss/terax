@@ -282,12 +282,20 @@ export function TabBar({
     const bar = barRef.current;
     if (!bar) return;
     const onWheel = (e: WheelEvent) => {
+      // 放行 Ctrl/Cmd 缩放手势，不拦截为标签栏滚动。
+      if (e.ctrlKey || e.metaKey) return;
       const scroll = scrollRef.current;
       if (!scroll || !hasTabBarOverflow(scroll)) return;
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
+      const unitScale =
+        e.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : e.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? Math.max(1, scroll.clientWidth)
+            : 1;
       scroll.scrollBy({
-        left: e.deltaY,
+        left: e.deltaY * unitScale,
         behavior: prefersReducedMotion() ? "auto" : "smooth",
       });
     };
@@ -461,14 +469,22 @@ export function TabBar({
                   }}
                   onPointerUp={(e) => {
                     const st = drag.current;
-                    if (st?.active) finishWorkbenchDrag(true);
-                    else if (st) {
-                      onSelect(t.id);
-                      if (t.id === activeId) revealTab(t.id);
+                    if (!st || st.pointerId !== e.pointerId || e.button !== 0)
+                      return;
+                    if (st.active) finishWorkbenchDrag(true);
+                    else {
+                      onSelect(st.fromId);
+                      if (st.fromId === activeId) revealTab(st.fromId);
                     }
                     endDrag(e.currentTarget);
                   }}
                   onPointerCancel={(e) => {
+                    if (drag.current?.pointerId !== e.pointerId) return;
+                    finishWorkbenchDrag(false);
+                    endDrag(e.currentTarget);
+                  }}
+                  onLostPointerCapture={(e) => {
+                    if (drag.current?.pointerId !== e.pointerId) return;
                     finishWorkbenchDrag(false);
                     endDrag(e.currentTarget);
                   }}

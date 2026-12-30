@@ -8,12 +8,12 @@ use crate::{fullscreen, menu, modules};
 use modules::screenshots;
 use modules::{
     agent, ai_sessions, app_data, auxiliary_window, external_agent, fs, git, history, lsp,
-    markdown_images, notifications, open_with, pty, python, remote, secrets, shell, transfers,
-    workspace, workspace_process, workspace_runtime,
+    markdown_images, notifications, open_with, pty, python, remote, secrets, shared_store, shell,
+    transfers, workspace, workspace_process, workspace_runtime,
 };
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, PhysicalPosition, PhysicalSize, State};
-use tauri_plugin_window_state::StateFlags;
+use tauri_plugin_window_state::{StateFlags, WindowExt};
 
 /// Drained on first read so HMR / re-mounts can't replay the launch dir.
 #[derive(Default)]
@@ -79,7 +79,12 @@ pub fn run() {
             std::process::exit(2);
         });
     }
-    let has_window_state = window_state_path.exists();
+    let restore_window_state = shared_store::shared_store_read("settings".to_string())
+        .ok()
+        .and_then(|settings| settings.get("restoreWindowState").and_then(|v| v.as_bool()))
+        .unwrap_or(true);
+    let has_window_state = restore_window_state && window_state_path.exists();
+    let window_state_flags = StateFlags::all() & !StateFlags::VISIBLE;
     workspace::init_launch_cwd(cli_dir.as_deref());
 
     let builder = tauri::Builder::default();
@@ -87,13 +92,14 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        // 不恢复 VISIBLE。本地窗口等待前端首屏挂载，远端窗口在 Ready 阶段显示加载反馈。
+        // 不恢复 VISIBLE；且由 setup 按 restoreWindowState 偏好决定是否恢复主窗口位置与尺寸。
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_filename(window_state_path.to_string_lossy().into_owned())
                 // 每个进程只恢复完整 Workspace 窗口，辅助窗口始终按业务定义定位。
                 .with_filter(|label| label == "main")
-                .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
+                .with_state_flags(window_state_flags)
+                .skip_initial_state("main")
                 .build(),
         )
         .plugin(tauri_plugin_autostart::Builder::new().build())
@@ -118,7 +124,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
             // Localized native menu bar, built from the persisted `language`
             // preference. No-op off macOS.
             #[cfg(target_os = "macos")]
@@ -132,6 +138,11 @@ pub fn run() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), window_config)?
                     .on_download(crate::modules::file_actions::handle_webview_download)
                     .build()?;
+            }
+            if restore_window_state && window_geometry.is_none() {
+                if let Some(main) = app.get_webview_window("main") {
+                    let _ = main.restore_state(window_state_flags);
+                }
             }
             remote::start_workspace_connection(app.handle().clone());
             Ok(())
