@@ -574,13 +574,14 @@ export function JsonPreview({
                       <span className="text-muted-foreground">:</span>
                     </span>
                   )}
-                  <span
-                    className={`min-w-0 truncate ${styled.italic ? "italic" : ""}`}
-                    style={{ color: styled.colorVar }}
-                    title={styled.display}
-                  >
-                    {styled.display}
-                  </span>
+                  <Hint content={styled.display}>
+                    <span
+                      className={`min-w-0 truncate ${styled.italic ? "italic" : ""}`}
+                      style={{ color: styled.colorVar }}
+                    >
+                      {styled.display}
+                    </span>
+                  </Hint>
                   <Hint content={t("json.copyValue")}>
                     <button
                       type="button"
