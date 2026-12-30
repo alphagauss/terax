@@ -31,13 +31,20 @@ describe("fileUriToPath", () => {
     );
   });
 
-  it("strips the leading slash on windows drive URIs", () => {
+  it("strips the leading slash on windows drive URIs and normalizes drive case", () => {
     expect(fileUriToPath("file:///C:/Users/me/app.ts")).toBe(
       "C:/Users/me/app.ts",
     );
+    expect(fileUriToPath("file:///c%3A/Users/me/app.ts")).toBe(
+      "C:/Users/me/app.ts",
+    );
+    expect(fileUriToPath("file://localhost/Users/me/a%23b%3Fc.ts")).toBe(
+      "/Users/me/a#b?c.ts",
+    );
   });
 
-  it("rejects non-file uris", () => {
+  it("rejects non-file uris and remote file hosts", () => {
     expect(fileUriToPath("https://example.com/x")).toBeNull();
+    expect(fileUriToPath("file://remote.example/share/a.ts")).toBeNull();
   });
 });

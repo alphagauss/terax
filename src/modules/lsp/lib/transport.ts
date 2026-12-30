@@ -43,9 +43,11 @@ export class TauriLspTransport implements Transport {
   exitInfo: LspExitInfo | null = null;
 
   async start(config: LspSpawnConfig): Promise<void> {
+    if (this.closed) throw new Error("LSP transport closed");
     const decoder = new TextDecoder();
     const onMessage = new Channel<ArrayBuffer>();
     onMessage.onmessage = (buf) => {
+      if (this.closed) return;
       const text = decoder.decode(buf);
       this.answerServerRequest(text);
       if (this.onMsg) this.onMsg(text);
@@ -54,10 +56,13 @@ export class TauriLspTransport implements Transport {
     const onExit = new Channel<LspExitInfo>();
     onExit.onmessage = (info) => {
       this.exitInfo = info;
+      this.sessionId = null;
       this.closed = true;
-      this.onCloseCb?.();
+      const cb = this.onCloseCb;
+      this.onCloseCb = null;
+      cb?.();
     };
-    this.sessionId = await invoke<number>("lsp_spawn", {
+    const id = await invoke<number>("lsp_spawn", {
       command: config.command,
       args: config.args,
       env: config.env ?? null,
@@ -67,6 +72,11 @@ export class TauriLspTransport implements Transport {
       onMessage,
       onExit,
     });
+    if (this.closed) {
+      void invoke("lsp_kill", { id }).catch(() => {});
+      throw new Error("LSP transport closed");
+    }
+    this.sessionId = id;
   }
 
   // The client library ignores server-to-client requests entirely.
@@ -121,8 +131,11 @@ export class TauriLspTransport implements Transport {
   }
 
   onClose(callback: () => void): void {
+    if (this.closed) {
+      callback();
+      return;
+    }
     this.onCloseCb = callback;
-    if (this.closed) callback();
   }
 
   onError(callback: (error: Error) => void): void {
@@ -135,9 +148,12 @@ export class TauriLspTransport implements Transport {
       return;
     }
     this.closed = true;
+    this.onCloseCb = null;
+    this.backlog = [];
     if (this.sessionId != null) {
-      void invoke("lsp_kill", { id: this.sessionId }).catch(() => {});
+      const id = this.sessionId;
       this.sessionId = null;
+      void invoke("lsp_kill", { id }).catch(() => {});
     }
   }
 }

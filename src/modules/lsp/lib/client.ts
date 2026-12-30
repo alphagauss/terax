@@ -244,8 +244,18 @@ export function lspInteractions(opts: {
   rootPath: string;
   onExternal: (uri: string, line: number) => void;
 }): Extension {
+  const documentPath = fileUriToPath(opts.documentUri);
+  let requestSeq = 0;
+
+  const isSameDocument = (uri: string): boolean => {
+    if (uri === opts.documentUri) return true;
+    if (!documentPath) return false;
+    const targetPath = fileUriToPath(uri);
+    return targetPath !== null && targetPath === documentPath;
+  };
+
   const navigate = (view: EditorView, loc: LspLocation): void => {
-    if (loc.uri === opts.documentUri) {
+    if (isSameDocument(loc.uri)) {
       const targetLine = Math.min(
         loc.range.start.line + 1,
         view.state.doc.lines,
@@ -270,7 +280,7 @@ export function lspInteractions(opts: {
     const rel = path.startsWith(`${opts.rootPath}/`)
       ? path.slice(opts.rootPath.length + 1)
       : path;
-    return `${rel}:${loc.range.start.line + 1}`;
+    return `${rel}:${loc.range.start.line + 1}:${loc.range.start.character + 1}`;
   };
 
   const showResults = (
@@ -313,6 +323,7 @@ export function lspInteractions(opts: {
     view: EditorView,
     pos: number,
   ): Promise<void> => {
+    const seq = ++requestSeq;
     let result: DefinitionResult;
     try {
       result = await opts.client.textDocumentDefinition({
@@ -322,6 +333,7 @@ export function lspInteractions(opts: {
     } catch {
       return;
     }
+    if (seq !== requestSeq) return;
     showResults(view, "Definitions", normalizeLocations(result));
   };
 
@@ -329,6 +341,7 @@ export function lspInteractions(opts: {
     view: EditorView,
     pos: number,
   ): Promise<void> => {
+    const seq = ++requestSeq;
     let result: LspLocation[] | null;
     try {
       result = await opts.client.textDocumentReferences({
@@ -339,6 +352,7 @@ export function lspInteractions(opts: {
     } catch {
       return;
     }
+    if (seq !== requestSeq) return;
     showResults(view, "References", result ?? []);
   };
 

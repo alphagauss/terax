@@ -86,10 +86,20 @@ export async function acquireDocExtension(
   if (!root) return null;
   const key = `${preset.id}\u0000${root}`;
   if (crashedOut(key)) return null;
+  const activeCountForPreset = () => {
+    const keys = new Set<string>();
+    for (const [k, m] of sessions.entries()) {
+      if (m.preset.id === preset.id) keys.add(k);
+    }
+    for (const k of creating.keys()) {
+      if (k.startsWith(`${preset.id}\u0000`)) keys.add(k);
+    }
+    return keys.size;
+  };
   if (
     !sessions.has(key) &&
-    [...sessions.values()].filter((m) => m.preset.id === preset.id).length >=
-      MAX_SESSIONS_PER_PRESET
+    !creating.has(key) &&
+    activeCountForPreset() >= MAX_SESSIONS_PER_PRESET
   ) {
     console.warn(
       `[lsp] session cap reached for ${preset.id}, skipping ${root}`,
@@ -104,6 +114,7 @@ export async function acquireDocExtension(
     for (const m of sessions.values()) {
       if (
         m.preset.id === preset.id &&
+        m.client.ready &&
         m.refs.size === 0 &&
         !m.closing &&
         now - m.bornAt > EVICTION_MIN_AGE_MS
@@ -115,7 +126,9 @@ export async function acquireDocExtension(
 
   const managed =
     sessions.get(key) ?? (await getOrCreateSession(key, preset, root));
-  if (!managed) return null;
+  if (!managed || managed.closing) return null;
+  await managed.client.initializePromise;
+  if (managed.closing || !managed.client.ready) return null;
 
   const uri = pathToFileUri(path);
   const languageId = preset.languages[langId] ?? langId;
@@ -248,6 +261,12 @@ async function createSession(
 
   void client.initializePromise.then(() => {
     if (sessions.get(key) === managed) {
+      // 客户端会捕获初始化异常，Promise 完成后仍须检查 ready。
+      if (!client.ready) {
+        transport.close();
+        handleServerExit(key);
+        return;
+      }
       const runtime = useLspRuntimeStore.getState();
       runtime.clearFailed(preset.id);
       runtime.upsertSession({
@@ -373,10 +392,17 @@ export function notifyDocumentSaved(path: string): void {
 }
 
 export async function stopPresetSessions(presetId: string): Promise<void> {
-  const targets = [...sessions.values()].filter(
-    (m) => m.preset.id === presetId,
+  const inflight = [...creating.entries()]
+    .filter(([k]) => k.startsWith(`${presetId}\u0000`))
+    .map(([, p]) => p);
+  const started = (await Promise.all(inflight)).filter(
+    (m): m is Managed => m !== null,
   );
-  await Promise.all(targets.map((m) => closeSession(m)));
+  const targets = new Set<Managed>([
+    ...[...sessions.values()].filter((m) => m.preset.id === presetId),
+    ...started,
+  ]);
+  await Promise.all([...targets].map((m) => closeSession(m)));
   for (const key of crashTimes.keys()) {
     if (key.startsWith(`${presetId}\u0000`)) crashTimes.delete(key);
   }
@@ -403,9 +429,17 @@ export async function restartPresetSessions(presetId: string): Promise<void> {
 // the mirrored preference change instead of a direct call.
 usePreferencesStore.subscribe((state, prev) => {
   if (state.lspActivation === prev.lspActivation) return;
+  const presetIds = new Set<string>();
   for (const managed of sessions.values()) {
-    if (state.lspActivation[managed.preset.id] !== "enabled") {
-      void stopPresetSessions(managed.preset.id);
+    presetIds.add(managed.preset.id);
+  }
+  for (const key of creating.keys()) {
+    const presetId = key.split("\u0000")[0];
+    if (presetId) presetIds.add(presetId);
+  }
+  for (const presetId of presetIds) {
+    if (state.lspActivation[presetId] !== "enabled") {
+      void stopPresetSessions(presetId);
     }
   }
 });
