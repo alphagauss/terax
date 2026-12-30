@@ -91,9 +91,10 @@ export async function mountFileViewerFrame({
       iframe.title = `File preview - ${filename}`;
       iframe.src = FRAME_URL;
       iframe.className = "block h-full w-full border-0 bg-background";
+      // 搜索栏使用 form submit 触发检索，必须开放 allow-forms。
       iframe.setAttribute(
         "sandbox",
-        "allow-scripts allow-same-origin allow-downloads allow-modals",
+        "allow-scripts allow-same-origin allow-forms allow-downloads allow-modals",
       );
 
       let settled = false;

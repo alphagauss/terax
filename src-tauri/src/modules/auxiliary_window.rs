@@ -273,7 +273,8 @@ pub async fn open_auxiliary_window(
         .minimizable(definition.minimizable)
         .maximizable(definition.maximizable)
         .closable(true)
-        .visible(false);
+        .visible(false)
+        .on_download(crate::modules::file_actions::handle_webview_download);
     #[cfg(not(target_os = "macos"))]
     let builder = match definition.level {
         AuxiliaryWindowLevel::Independent => builder,

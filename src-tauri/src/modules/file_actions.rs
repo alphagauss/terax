@@ -2,12 +2,233 @@
 
 use crate::modules::{fs::file, workspace::WorkspaceEnv, workspace_process::WorkspaceProcessState};
 use std::path::{Path, PathBuf};
-use tauri::Manager;
+use std::sync::Mutex;
+use tauri::{webview::DownloadEvent, Manager};
 use tauri_plugin_dialog::DialogExt;
 use terax_transfers::{
     models::{EnqueueTransferRequest, TransferDirection, TransferStrategy},
     TransferState,
 };
+
+const DEFAULT_DOWNLOAD_FILENAME: &str = "download";
+
+#[derive(Debug, Clone)]
+struct StagedDownload {
+    url: String,
+    staging_dir: PathBuf,
+    staging_path: PathBuf,
+    filename: String,
+}
+
+/// 跟踪 WebView 发起的暂存下载，待下载完成后弹出系统保存对话框并原子移动到目标路径。
+pub struct WebviewDownloadState {
+    staging_root: PathBuf,
+    pending: Mutex<Vec<StagedDownload>>,
+}
+
+impl Default for WebviewDownloadState {
+    fn default() -> Self {
+        Self::with_root(std::env::temp_dir().join("terax-downloads"))
+    }
+}
+
+impl WebviewDownloadState {
+    fn with_root(staging_root: PathBuf) -> Self {
+        Self {
+            staging_root,
+            pending: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn stage_request(
+        &self,
+        url: &str,
+        destination: &mut PathBuf,
+    ) -> Result<StagedDownload, String> {
+        let filename = sanitize_download_filename(destination);
+        let staging_dir = self
+            .staging_root
+            .join(uuid::Uuid::new_v4().simple().to_string());
+        std::fs::create_dir_all(&staging_dir).map_err(|e| e.to_string())?;
+        let staging_path = staging_dir.join(&filename);
+        *destination = staging_path.clone();
+
+        let entry = StagedDownload {
+            url: url.to_string(),
+            staging_dir,
+            staging_path,
+            filename,
+        };
+        self.pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(entry.clone());
+        Ok(entry)
+    }
+
+    fn take_finished(&self, url: &str, path: Option<&Path>) -> Option<StagedDownload> {
+        let normalized_path = path.map(normalize_download_path);
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let index = normalized_path
+            .as_ref()
+            .and_then(|target| {
+                pending
+                    .iter()
+                    .position(|entry| is_same_staged_path(&entry.staging_path, target))
+            })
+            .or_else(|| pending.iter().position(|entry| entry.url == url))?;
+        Some(pending.remove(index))
+    }
+
+    /// 进程退出时清理未完成的临时下载目录。
+    pub fn cleanup_pending(&self) {
+        let entries = {
+            let mut pending = self
+                .pending
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            std::mem::take(&mut *pending)
+        };
+        for entry in entries {
+            let _ = std::fs::remove_dir_all(entry.staging_dir);
+        }
+    }
+}
+
+struct StagedDirGuard(PathBuf);
+
+impl Drop for StagedDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn sanitize_download_filename(destination: &Path) -> String {
+    let raw = destination
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::trim)
+        .unwrap_or("");
+    let cleaned: String = raw
+        .chars()
+        .filter(|ch| {
+            !ch.is_control() && !matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_end_matches('.');
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        DEFAULT_DOWNLOAD_FILENAME.to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn is_same_staged_path(staged: &Path, candidate: &Path) -> bool {
+    if staged == candidate {
+        return true;
+    }
+    // 兼容 Windows 8.3 短路径与 macOS /var -> /private/var 路径前缀差异：
+    // 每个暂存目录均使用独立 UUID 命名，比对末两级目录与文件名即可唯一识别。
+    staged.file_name().is_some()
+        && staged.file_name() == candidate.file_name()
+        && staged.parent().and_then(Path::file_name) == candidate.parent().and_then(Path::file_name)
+}
+
+fn normalize_download_path(path: &Path) -> PathBuf {
+    if let Some(raw) = path.to_str() {
+        if raw.starts_with("file://") {
+            if let Ok(parsed) = tauri::Url::parse(raw) {
+                if let Ok(file_path) = parsed.to_file_path() {
+                    return file_path;
+                }
+            }
+        }
+    }
+    path.to_path_buf()
+}
+
+fn finalize_staged_download(staging_path: &Path, destination: &Path) -> Result<(), String> {
+    if staging_path == destination {
+        return Ok(());
+    }
+    // 优先同卷原子重命名，跨盘或跨挂载点时回退为原子复制并移除暂存文件。
+    if std::fs::rename(staging_path, destination).is_ok() {
+        return Ok(());
+    }
+    copy_file_atomic(staging_path, destination)?;
+    let _ = std::fs::remove_file(staging_path);
+    Ok(())
+}
+
+/// 统一拦截 WebView 浏览器下载，改由临时暂存 + 系统原生保存对话框落地。
+///
+/// 不能在 WebView 主线程回调内同步弹出模态对话框，否则会触发主线程死锁或
+/// WebView2 COM 重入异常；改为暂存到独立临时目录后在后台异步弹窗并移动文件。
+pub fn handle_webview_download(webview: tauri::Webview, event: DownloadEvent<'_>) -> bool {
+    let Some(state) = webview.try_state::<WebviewDownloadState>() else {
+        return false;
+    };
+    match event {
+        DownloadEvent::Requested { url, destination } => {
+            match state.stage_request(url.as_str(), destination) {
+                Ok(_) => true,
+                Err(error) => {
+                    log::warn!("failed to stage webview download {url}: {error}");
+                    false
+                }
+            }
+        }
+        DownloadEvent::Finished { url, path, success } => {
+            let Some(entry) = state.take_finished(url.as_str(), path.as_deref()) else {
+                return true;
+            };
+            let guard = StagedDirGuard(entry.staging_dir.clone());
+            if !success || !entry.staging_path.is_file() {
+                drop(guard);
+                return true;
+            }
+            let window = webview.window();
+            tauri::async_runtime::spawn(async move {
+                let _guard = guard;
+                let destination = window
+                    .dialog()
+                    .file()
+                    .set_parent(&window)
+                    .set_file_name(&entry.filename)
+                    .blocking_save_file();
+                let Some(destination) = destination else {
+                    return;
+                };
+                let destination = match destination.into_path() {
+                    Ok(path) => path,
+                    Err(error) => {
+                        log::warn!("failed to resolve download destination: {error}");
+                        return;
+                    }
+                };
+                let staging_path = entry.staging_path;
+                let result = tauri::async_runtime::spawn_blocking(move || {
+                    finalize_staged_download(&staging_path, &destination)
+                })
+                .await;
+                match result {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => {
+                        log::warn!("failed to save downloaded file: {error}");
+                    }
+                    Err(error) => {
+                        log::warn!("download save task panicked: {error}");
+                    }
+                }
+            });
+            true
+        }
+        _ => true,
+    }
+}
 
 /// 将前端生成的文本另存到用户选择的本机位置，取消时不写入。
 #[tauri::command]
@@ -352,5 +573,62 @@ mod tests {
         std::fs::write(&destination, b"old").unwrap();
         assert!(copy_file_atomic(&directory.path().join("missing"), &destination).is_err());
         assert_eq!(std::fs::read(destination).unwrap(), b"old");
+    }
+
+    #[test]
+    fn staged_webview_download_redirects_out_of_downloads_and_matches_on_finish() {
+        let staging_root = tempfile::tempdir().unwrap();
+        let state = WebviewDownloadState::with_root(staging_root.path().to_path_buf());
+
+        let mut destination = PathBuf::from("/Users/test/Downloads/report.docx");
+        let entry = state
+            .stage_request("blob:http://tauri.localhost/abc", &mut destination)
+            .unwrap();
+        assert!(destination.starts_with(staging_root.path()));
+        assert_eq!(entry.filename, "report.docx");
+        assert_eq!(destination, entry.staging_path);
+
+        std::fs::write(&entry.staging_path, b"docx-bytes").unwrap();
+        // 模拟 macOS WKWebView 回调中 path 为 None 的场景，应按 url 匹配并取出暂存项。
+        let finished = state
+            .take_finished("blob:http://tauri.localhost/abc", None)
+            .unwrap();
+        assert_eq!(finished.staging_path, entry.staging_path);
+
+        let target_dir = tempfile::tempdir().unwrap();
+        let saved_path = target_dir.path().join("final.docx");
+        finalize_staged_download(&finished.staging_path, &saved_path).unwrap();
+        assert_eq!(std::fs::read(&saved_path).unwrap(), b"docx-bytes");
+    }
+
+    #[test]
+    fn staged_webview_download_sanitizes_invalid_filenames_and_cleans_up_pending() {
+        let staging_root = tempfile::tempdir().unwrap();
+        let state = WebviewDownloadState::with_root(staging_root.path().to_path_buf());
+
+        let mut invalid = PathBuf::from("..");
+        let entry = state
+            .stage_request("blob:http://tauri.localhost/invalid", &mut invalid)
+            .unwrap();
+        assert_eq!(entry.filename, DEFAULT_DOWNLOAD_FILENAME);
+        assert!(entry.staging_dir.exists());
+
+        let mut illegal = PathBuf::from("dir/a:b?c*.pdf.");
+        let sanitized = state
+            .stage_request("blob:http://tauri.localhost/illegal", &mut illegal)
+            .unwrap();
+        assert_eq!(sanitized.filename, "abc.pdf");
+        // 模拟符号链接或短路径前缀差异时，仍能通过唯一 UUID 目录与文件名命中。
+        let aliased = PathBuf::from("/private/tmp/terax-downloads")
+            .join(sanitized.staging_dir.file_name().unwrap())
+            .join(&sanitized.filename);
+        let matched = state
+            .take_finished("blob:http://tauri.localhost/other", Some(&aliased))
+            .unwrap();
+        assert_eq!(matched.staging_path, sanitized.staging_path);
+        let _ = std::fs::remove_dir_all(&sanitized.staging_dir);
+
+        state.cleanup_pending();
+        assert!(!entry.staging_dir.exists());
     }
 }

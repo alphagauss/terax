@@ -9,13 +9,13 @@
  *    全部原地更新 CSS，零重载、不丢滚动位置。
  */
 
+import { mountViewer } from "@file-viewer/web";
 import {
   extractFileExtension,
   type FileViewerGroupId,
   resolveFileViewerGroup,
 } from "../modules/file-preview/fileViewerGroups";
 import type { ViewerThemeTokens } from "../modules/file-preview/viewerTheme";
-import { mountViewer } from "@file-viewer/web";
 
 type ThemeMode = "light" | "dark";
 
@@ -144,10 +144,33 @@ html, body {
   backdrop-filter: none !important;
 }
 
-.file-viewer-web-group {
+.file-viewer-web-toolbar-group {
   background: ${tokens.groupBg} !important;
   border-color: ${tokens.border} !important;
   border-radius: 6px !important;
+}
+
+.file-viewer-web-search input {
+  background: ${tokens.inputBg} !important;
+  color: ${tokens.foreground} !important;
+}
+
+.file-viewer-web-search input::placeholder {
+  color: ${tokens.mutedForeground} !important;
+}
+
+mark.flyfish-search-match {
+  background: #fde047 !important;
+  color: #111111 !important;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+mark.flyfish-search-match--active {
+  background: #f59e0b !important;
+  color: #111111 !important;
+  outline: 2px solid ${tokens.accent};
+  outline-offset: 0;
 }
 
 .file-viewer-web-icon-button,
@@ -291,6 +314,7 @@ html, body {
 .msdoc-stage,
 .odf-viewer,
 .flyfish-rtf-viewer,
+.pptx-viewer-shell,
 .ppt-binary-shell,
 .epub-shell,
 .archive-shell,
@@ -301,20 +325,65 @@ html, body {
   color: ${tokens.foreground} !important;
 }
 
-/* 统一 DOC / ODT / RTF 纸张本身保持白底原色，与 DOCX / Excel / PPT / PDF 一致 */
+.docx-fit-viewer .docx-wrapper {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+}
+
+.pptx-loading,
+[data-viewer-theme='dark'] .pptx-loading,
+.pptx-slideshow-button,
+[data-viewer-theme='dark'] .pptx-slideshow-button {
+  background: ${tokens.toolbarBg} !important;
+  border-color: ${tokens.border} !important;
+  color: ${tokens.foreground} !important;
+  box-shadow: none !important;
+}
+
+.pptx-error,
+[data-viewer-theme='dark'] .pptx-error,
+.ppt-binary-error,
+[data-viewer-theme='dark'] .ppt-binary-error {
+  background: ${tokens.toolbarBg} !important;
+  border-color: ${tokens.border} !important;
+  color: ${tokens.foreground} !important;
+  box-shadow: none !important;
+}
+
+.pptx-error p,
+[data-viewer-theme='dark'] .pptx-error p,
+.ppt-binary-error p,
+.ppt-binary-error small,
+[data-viewer-theme='dark'] .ppt-binary-error p,
+[data-viewer-theme='dark'] .ppt-binary-error small {
+  color: ${tokens.mutedForeground} !important;
+}
+
+/* 统一 Word / DOC / ODT / RTF 纸张本身保持白底原色，不随深浅主题反色 */
+.docx-fit-viewer .docx-page-frame > section.docx,
+.docx-fit-viewer .docx-flow-frame > section.docx {
+  background-color: var(--file-viewer-docx-page-background, #ffffff) !important;
+  color-scheme: light !important;
+  box-shadow: ${paperShadow} !important;
+  outline: ${paperOutline} !important;
+  outline-offset: -1px !important;
+}
+
 [data-viewer-theme='dark'] .msdoc-page > .msdoc-root,
 [data-viewer-theme='dark'] .odf-page,
 [data-viewer-theme='dark'] .flyfish-rtf-paper {
   background: #ffffff !important;
   color: #1f1f1f !important;
+  color-scheme: light !important;
   border-color: ${tokens.border} !important;
 }
 
-/* 深浅主题下统一为 Word / ODT / RTF / PDF 纸张边缘提供柔和渐变阴影 */
-.docx-fit-viewer .docx-page-frame > section.docx,
-.docx-fit-viewer .docx-flow-frame > section.docx,
-.docx-fit-viewer[data-docx-dark-mode='true'] .docx-page-frame > section.docx,
-.docx-fit-viewer[data-docx-dark-mode='true'] .docx-flow-frame > section.docx,
+[data-viewer-theme='dark'] .msdoc-page > .msdoc-root span[style*='color:#000000'] {
+  color: #000000 !important;
+}
+
+/* 深浅主题下统一为 DOC / ODT / RTF / PDF 纸张边缘提供柔和渐变阴影 */
 .msdoc-page > .msdoc-root,
 .odf-page,
 .flyfish-rtf-paper,
@@ -421,8 +490,25 @@ function applyThemeInPlace(theme: ThemeMode, tokens?: ViewerThemeTokens): void {
     el.dataset.spreadsheetTheme = theme;
     el.classList.toggle("dark", isDark);
   }
+  // Word 纸张内容区始终保持白底原色，不随外壳切入暗色反色模式。
   for (const el of shadow.querySelectorAll<HTMLElement>(".docx-fit-viewer")) {
-    el.dataset.docxDarkMode = String(isDark);
+    el.dataset.docxDarkMode = "false";
+  }
+  // 防止响应式页框在样式尚未就绪时捕获透明背景，导致纸张透出深浅画布底色。
+  for (const el of shadow.querySelectorAll<HTMLElement>(
+    "[data-docx-responsive-frame='true']",
+  )) {
+    const captured = el.style
+      .getPropertyValue("--file-viewer-docx-page-background")
+      .trim()
+      .toLowerCase();
+    if (
+      captured === "transparent" ||
+      captured === "rgba(0, 0, 0, 0)" ||
+      captured === "rgba(0,0,0,0)"
+    ) {
+      el.style.removeProperty("--file-viewer-docx-page-background");
+    }
   }
   for (const el of shadow.querySelectorAll<HTMLElement>("[data-epub-theme]")) {
     el.dataset.epubTheme = theme;
@@ -479,6 +565,7 @@ async function openDocument(message: OpenMessage): Promise<void> {
         toolbar: { print: false, exportHtml: false, theme: false },
         docx: {
           darkMode: false,
+          visualPagination: true,
           worker: true,
           workerUrl: resolveAsset("./vendor/docx/docx.worker.js"),
           workerJsZipUrl: resolveAsset("./vendor/docx/jszip.min.js"),
@@ -491,6 +578,7 @@ async function openDocument(message: OpenMessage): Promise<void> {
         },
         presentation: {
           workerUrl: resolveAsset("./vendor/pptx/pptx.worker.js"),
+          pptWorkerUrl: resolveAsset("./vendor/ppt/pptjs.worker.js"),
           pptVirtualize: true,
           pptCache: false,
         },

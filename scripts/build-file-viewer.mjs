@@ -168,7 +168,7 @@ await copyAsset(
 );
 await copyAsset(join(docxDist, "jszip.min.js"), "vendor/docx/jszip.min.js");
 
-// 2. Presentation / PPTX 离线 Worker
+// 2. Presentation / PPTX 与旧版 PPT 离线 Worker
 const presentationRequire = createRequire(
   rootRequire.resolve("@file-viewer/renderer-presentation"),
 );
@@ -180,6 +180,11 @@ await copyAsset(
   join(pptxDist, "worker/pptx.worker.js"),
   "vendor/pptx/pptx.worker.js",
 );
+const pptRendererRequire = createRequire(
+  presentationRequire.resolve("@file-viewer/renderer-ppt"),
+);
+const pptDist = dirname(pptRendererRequire.resolve("@file-viewer/ppt"));
+await copyAsset(join(pptDist, "pptjs.worker.js"), "vendor/ppt/pptjs.worker.js");
 
 // 3. Spreadsheet 离线 Worker 与代码页映射
 const sheetDist = dirname(

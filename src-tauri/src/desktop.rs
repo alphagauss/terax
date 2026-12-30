@@ -118,20 +118,25 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .setup(|_app| {
+        .setup(|app| {
             // Localized native menu bar, built from the persisted `language`
             // preference. No-op off macOS.
             #[cfg(target_os = "macos")]
             {
-                let _ = menu::build_menu(_app.handle());
+                let _ = menu::build_menu(app.handle());
             }
-            _app.manage(commands::store::SharedStoreState::new(_app.handle())?);
-            _app.manage(workspace_runtime::WorkspaceRuntimeState::new(
-                _app.handle(),
-            )?);
-            remote::start_workspace_connection(_app.handle().clone());
+            app.manage(commands::store::SharedStoreState::new(app.handle())?);
+            app.manage(workspace_runtime::WorkspaceRuntimeState::new(app.handle())?);
+            // 主窗口在配置中标记为 create: false，在此统一挂载 on_download 拦截器。
+            for window_config in app.config().app.windows.iter().filter(|w| !w.create) {
+                tauri::WebviewWindowBuilder::from_config(app.handle(), window_config)?
+                    .on_download(crate::modules::file_actions::handle_webview_download)
+                    .build()?;
+            }
+            remote::start_workspace_connection(app.handle().clone());
             Ok(())
         })
+        .manage(crate::modules::file_actions::WebviewDownloadState::default())
         .manage(pty::PtyState::default())
         .manage(workspace_process)
         .manage(auxiliary_window::AuxiliaryWindowState::default())
@@ -427,6 +432,11 @@ pub fn run() {
                 }
                 if let Some(state) = app.try_state::<Arc<lsp::LspState>>() {
                     state.shutdown();
+                }
+                if let Some(state) =
+                    app.try_state::<crate::modules::file_actions::WebviewDownloadState>()
+                {
+                    state.cleanup_pending();
                 }
             }
             #[cfg(target_os = "macos")]
