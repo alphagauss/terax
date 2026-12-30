@@ -35,12 +35,12 @@ const TOOL_META: Record<string, { icon: typeof File01Icon }> = {
 };
 
 const STATUS_DOT: Record<ToolPart["state"], string> = {
-  "approval-requested": "bg-amber-500",
-  "approval-responded": "bg-sky-500",
+  "approval-requested": "bg-warning",
+  "approval-responded": "bg-info",
   "input-streaming": "bg-muted-foreground/40",
-  "input-available": "bg-amber-500",
+  "input-available": "bg-warning",
   "output-available": "bg-transparent border border-muted-foreground/40",
-  "output-denied": "bg-orange-500",
+  "output-denied": "bg-warning",
   "output-error": "bg-destructive",
 };
 
@@ -204,7 +204,7 @@ function renderToolOutput(toolName: string, output: unknown): ReactNode | null {
     const lines = content ? content.split("\n").length : null;
     return (
       <div className="flex items-center gap-1.5 font-mono text-[11px]">
-        <span className="text-emerald-600 dark:text-emerald-400">✓</span>
+        <span className="text-success">✓</span>
         <span className="text-foreground">read</span>
         {path ? <span className="text-muted-foreground">· {path}</span> : null}
         {lines != null ? (
@@ -292,7 +292,7 @@ function renderToolOutput(toolName: string, output: unknown): ReactNode | null {
               className={cn(
                 "size-1.5 shrink-0 rounded-full",
                 process.status === "running"
-                  ? "bg-emerald-500"
+                  ? "bg-success"
                   : "bg-muted-foreground/50",
               )}
             />
@@ -370,7 +370,7 @@ function renderToolOutput(toolName: string, output: unknown): ReactNode | null {
             {filesScanned != null ? ` · ${filesScanned} files` : ""}
           </span>
           {truncated ? (
-            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-400">
+            <span className="rounded bg-warning/15 px-1.5 py-0.5 text-warning">
               truncated
             </span>
           ) : null}
@@ -433,7 +433,7 @@ function ShellProcessOutput({ data }: { data: Record<string, unknown> }) {
         ))}
         <span className="flex-1" />
         {status === "running" && processId ? (
-          <span className="max-w-32 truncate rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
+          <span className="max-w-32 truncate rounded bg-success/15 px-1.5 py-0.5 font-mono text-[10px] text-success">
             {processId}
           </span>
         ) : null}
@@ -442,7 +442,7 @@ function ShellProcessOutput({ data }: { data: Record<string, unknown> }) {
             className={cn(
               "rounded px-1.5 py-0.5 font-mono text-[10px]",
               exit === 0
-                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                ? "bg-success/15 text-success"
                 : "bg-destructive/15 text-destructive",
             )}
           >
@@ -450,7 +450,7 @@ function ShellProcessOutput({ data }: { data: Record<string, unknown> }) {
           </span>
         ) : null}
         {timedOut ? (
-          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-700 dark:text-amber-400">
+          <span className="rounded bg-warning/15 px-1.5 py-0.5 font-mono text-[10px] text-warning">
             timed out
           </span>
         ) : null}
@@ -460,7 +460,7 @@ function ShellProcessOutput({ data }: { data: Record<string, unknown> }) {
           </span>
         ) : null}
         {truncated ? (
-          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-700 dark:text-amber-400">
+          <span className="rounded bg-warning/15 px-1.5 py-0.5 font-mono text-[10px] text-warning">
             truncated
           </span>
         ) : null}

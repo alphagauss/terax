@@ -1848,7 +1848,7 @@ const RenderedTool = memo(function RenderedTool({
   return (
     <div className="space-y-0.5">
       {tool}
-      <div className="pl-7 text-[11px] text-orange-600 dark:text-orange-400">
+      <div className="pl-7 text-[11px] text-warning">
         {i18n.t("ai:chat.toolDenied")}
       </div>
     </div>

@@ -43,9 +43,9 @@ it("普通菜单触发器默认弱化，打开和悬停反馈由公共控件提�
 it.each([
   [
     "ghost-warning",
-    "text-amber-600",
-    "hover:text-amber-700",
-    "aria-expanded:text-amber-600",
+    "text-warning",
+    "hover:text-warning/85",
+    "aria-expanded:text-warning",
   ],
   [
     "ghost-destructive",
@@ -83,15 +83,6 @@ it.each([
     expect(button?.classList.contains("aria-expanded:text-foreground")).toBe(
       false,
     );
-    if (variant === "ghost-warning") {
-      expect(button?.classList.contains("dark:text-amber-400")).toBe(true);
-      expect(button?.classList.contains("dark:hover:text-amber-300")).toBe(
-        true,
-      );
-      expect(
-        button?.classList.contains("dark:aria-expanded:text-amber-400"),
-      ).toBe(true);
-    }
   },
 );
 

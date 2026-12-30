@@ -9,7 +9,7 @@
   --tok-function: #795e26;
   --tok-type: #267f99;
   --tok-property: #001080;
-  --tok-operator: #000000;
+  --tok-operator: #24292f;
   --tok-comment: #008000;
   --tok-comment-style: normal;
   --tok-string: #a31515;
@@ -21,10 +21,10 @@
   --tok-tag-bracket: #800000;
   --tok-attr: #e50000;
   --tok-attr-value: #0000ff;
-  --tok-punctuation: #000000;
+  --tok-punctuation: #24292f;
   --tok-heading: #800000;
-  --tok-link: #005fb8;
-  --tok-invalid: #cd3131;
+  --tok-link: #0969da;
+  --tok-invalid: #cf222e;
 }
 
 .dark {
@@ -48,8 +48,8 @@
   --tok-attr-value: #ce9178;
   --tok-punctuation: #d4d4d4;
   --tok-heading: #569cd6;
-  --tok-link: #4daafc;
-  --tok-invalid: #f44747;
+  --tok-link: #58a6ff;
+  --tok-invalid: #f85149;
 }
 
 .tok-keyword,

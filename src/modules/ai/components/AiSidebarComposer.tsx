@@ -312,7 +312,7 @@ function PermissionModeDropdown() {
             onSelect={() => void setDesktopPermissionMode(item.id)}
             className={
               item.id === "full-access"
-                ? "text-amber-600! **:text-amber-600! dark:text-amber-400! dark:**:text-amber-400!"
+                ? "text-warning! **:text-warning!"
                 : "text-foreground! **:text-foreground!"
             }
           >
@@ -824,15 +824,15 @@ function ModelRow({
           className={cn(
             "shrink-0 rounded p-0.5 transition-colors",
             favorite
-              ? "text-amber-500"
-              : "text-muted-foreground/40 hover:text-amber-500",
+              ? "text-warning"
+              : "text-muted-foreground/40 hover:text-warning",
           )}
         >
           <HugeiconsIcon
             icon={StarIcon}
             size={12}
             strokeWidth={favorite ? 2 : 1.75}
-            className={favorite ? "fill-amber-500" : ""}
+            className={favorite ? "fill-warning" : ""}
           />
         </button>
       </Hint>

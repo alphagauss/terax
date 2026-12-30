@@ -32,7 +32,7 @@ export function ConnectionStatus({
           snapshot.status === "error"
             ? "bg-destructive"
             : snapshot.status === "online"
-              ? "bg-emerald-500"
+              ? "bg-success"
               : "bg-muted-foreground/50",
         )}
       />
@@ -51,7 +51,7 @@ export function ConnectionStatus({
             className={cn(
               "shrink-0",
               snapshot.issue === "delivery-unknown"
-                ? "text-amber-600 dark:text-amber-400"
+                ? "text-warning"
                 : "text-destructive",
             )}
           >

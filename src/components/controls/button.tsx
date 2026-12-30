@@ -26,7 +26,7 @@ const ghostColors = {
   ghost:
     "text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
   "ghost-warning":
-    "text-amber-600 hover:text-amber-700 aria-expanded:text-amber-600 dark:text-amber-400 dark:hover:text-amber-300 dark:aria-expanded:text-amber-400",
+    "text-warning hover:text-warning/85 aria-expanded:text-warning",
   "ghost-destructive":
     "text-destructive hover:text-destructive aria-expanded:text-destructive",
   "ghost-destructive-hover":

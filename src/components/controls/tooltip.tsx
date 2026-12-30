@@ -194,7 +194,7 @@ export function TooltipContent({
   return (
     <BaseTooltipContent
       className={cn(
-        "border border-border/70 bg-zinc-50 text-[10.5px] text-zinc-950 shadow-lg shadow-black/30 dark:border-border/60 dark:bg-zinc-950 dark:text-zinc-100",
+        "border border-border/80 bg-popover text-[10.5px] text-popover-foreground shadow-md shadow-black/15 dark:shadow-black/40",
         "**:data-[slot=kbd]:bg-foreground/10 **:data-[slot=kbd]:text-inherit",
         className,
       )}

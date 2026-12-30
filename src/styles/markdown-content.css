@@ -292,11 +292,7 @@
 }
 
 .markdown-content .markdown-alert-important {
-  --markdown-alert-color: #8250df;
-}
-
-.dark .markdown-content .markdown-alert-important {
-  --markdown-alert-color: #a371f7;
+  --markdown-alert-color: var(--chart-4);
 }
 
 .markdown-content .markdown-alert-warning {

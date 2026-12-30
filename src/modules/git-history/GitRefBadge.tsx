@@ -11,10 +11,10 @@ import Tag01Icon from "@hugeicons/core-free-icons/Tag01Icon";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 const ROLE_CLASS = {
-  head: "border-blue-500 bg-blue-500 text-white dark:text-black",
-  upstream: "border-violet-500 bg-violet-500 text-white dark:text-black",
-  base: "border-orange-500 bg-orange-500 text-white dark:text-black",
-  tag: "border-amber-600 bg-amber-600 text-white dark:text-black",
+  head: "border-primary/35 bg-primary/14 text-info",
+  upstream: "border-chart-4/35 bg-chart-4/14 text-chart-4",
+  base: "border-chart-5/35 bg-chart-5/14 text-chart-5",
+  tag: "border-warning/35 bg-warning/14 text-warning",
 } as const;
 
 /**

@@ -9,7 +9,7 @@ html {
 }
 
 html.dark {
-  background-color: #1f1f1f;
+  background-color: #1b1f26;
 }
 
 #workspace-bootstrap {
@@ -17,11 +17,11 @@ html.dark {
   inset: 0;
   display: grid;
   place-items: center;
-  color: #737373;
+  color: #5c6673;
 }
 
 html.dark #workspace-bootstrap {
-  color: #a3a3a3;
+  color: #8b95a5;
 }
 
 #workspace-bootstrap::before {

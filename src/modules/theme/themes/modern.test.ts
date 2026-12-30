@@ -25,7 +25,11 @@ const bootstrapCss = readFileSync(
 const globalsCss = readFileSync(
   path.join(here, "../../../styles/globals.css"),
   "utf8",
-).toLowerCase();
+)
+  .toLowerCase()
+  .replace(/\s+/g, " ")
+  .replace(/\(\s+/g, "(")
+  .replace(/\s+\)/g, ")");
 
 describe("Modern reference template", () => {
   it.each([
@@ -79,27 +83,27 @@ describe("Modern reference template", () => {
 });
 
 describe("Modern Git status colors", () => {
-  it("uses softer light file decorations and VS Code Light Modern editor Git colors", () => {
+  it("uses softer light file decorations and aligned light editor Git colors", () => {
     expect(lightModernVariant.colors).toMatchObject({
       gitModified: "#95661C",
       gitAdded: "#698924",
       gitUntracked: "#1A7F1A",
       gitRenamed: "#1A7F1A",
       gitDeleted: "#B52020",
-      editorGitModified: "#005FB8",
+      editorGitModified: "#0969DA",
       editorGitAdded: "#2EA043",
-      editorGitDeleted: "#F85149",
+      editorGitDeleted: "#CF222E",
     });
   });
 
-  it("uses the VS Code Dark Modern colors", () => {
+  it("uses aligned dark Modern Git colors", () => {
     expect(darkModernVariant.colors).toMatchObject({
       gitModified: "#E2C08D",
       gitAdded: "#81B88B",
       gitUntracked: "#73C991",
       gitRenamed: "#73C991",
       gitDeleted: "#C74E39",
-      editorGitModified: "#0078D4",
+      editorGitModified: "#2F81F7",
       editorGitAdded: "#2EA043",
       editorGitDeleted: "#F85149",
     });

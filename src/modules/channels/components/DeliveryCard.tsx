@@ -46,7 +46,7 @@ export function DeliveryCard({
           (failed
             ? "border-destructive/40"
             : uncertain
-              ? "border-amber-500/40"
+              ? "border-warning/40"
               : "border-border"),
       )}
       data-conversation-message-id={entry.id}
@@ -65,7 +65,7 @@ export function DeliveryCard({
         <span
           className={cn(
             failed && "text-destructive",
-            uncertain && "text-amber-600 dark:text-amber-400",
+            uncertain && "text-warning",
           )}
         >
           {t(`outbound.${status}`)}
@@ -88,9 +88,7 @@ export function DeliveryCard({
         </p>
       )}
       {uncertain && (
-        <p className="mt-2 text-amber-600 dark:text-amber-400">
-          {t("outbound.unknownHelp")}
-        </p>
+        <p className="mt-2 text-warning">{t("outbound.unknownHelp")}</p>
       )}
       {!handled && entry.result?.reason && (
         <p className="mt-2 text-muted-foreground">

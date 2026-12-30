@@ -130,6 +130,14 @@ describe("applyTheme", () => {
       ),
     ).toBe(lightModernVariant.colors.activityBarSelected);
     expect(
+      document.documentElement.style.getPropertyValue(
+        "--activity-bar-selected",
+      ),
+    ).toContain("var(--sidebar-primary)");
+    expect(
+      document.documentElement.style.getPropertyValue("--interactive-hover"),
+    ).toContain("var(--foreground)");
+    expect(
       document.documentElement.style.getPropertyValue("--layout-divider"),
     ).toBe(lightModernVariant.colors.layoutDivider);
     clearTheme();
