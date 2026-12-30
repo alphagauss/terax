@@ -3,6 +3,10 @@
  * 标签名称和辅助信息必须在明暗主题下保持清晰可读。
  */
 
+import {
+  LIST_SELECTION_CLASS,
+  MODAL_SURFACE_CLASS,
+} from "@/components/controls/surface";
 import { cn } from "@/lib/utils";
 import type { Tab } from "@/modules/workbench";
 import { useMemo } from "react";
@@ -43,16 +47,21 @@ export function TabSwitcherHud({
       aria-hidden
       className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center"
     >
-      <div className="flex max-h-[60vh] w-72 flex-col gap-0.5 overflow-y-auto rounded-2xl border border-border bg-popover/95 p-1.5 shadow-2xl ring-1 ring-foreground/5 backdrop-blur-md">
+      <div
+        className={cn(
+          MODAL_SURFACE_CLASS,
+          "flex max-h-[60vh] w-72 flex-col gap-0.5 overflow-y-auto bg-popover/95 p-1.5 backdrop-blur-md",
+        )}
+      >
         {rows.map((t) => {
           const subtitle = subtitleFor(t);
           return (
             <div
               key={t.id}
               className={cn(
-                "flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs",
+                "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs",
                 t.id === selectedId
-                  ? "bg-interactive-active text-foreground"
+                  ? `${LIST_SELECTION_CLASS} text-foreground`
                   : "text-muted-foreground",
               )}
             >

@@ -3,7 +3,7 @@
  * 负责筛选、键盘导航和选中回调。
  */
 
-import { PopoverContent } from "@/components/ui/popover";
+import { PopoverContent } from "@/components/controls/popover";
 import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { CommandDefinition } from "@/modules/ai/commands/registry";

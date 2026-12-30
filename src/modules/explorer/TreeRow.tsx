@@ -4,6 +4,7 @@
  */
 
 import { FILE_DROP_TARGET_CLASS } from "@/components/controls/file-drop-outline";
+import { LIST_SELECTION_CLASS } from "@/components/controls/surface";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
@@ -150,7 +151,7 @@ function EntryRowImpl(props: EntryRowProps) {
         isContextTarget
           ? "bg-interactive-active hover:bg-interactive-active"
           : isSelected
-            ? "bg-primary/12 ring-1 ring-inset ring-primary/70 hover:bg-primary/12"
+            ? `${LIST_SELECTION_CLASS} hover:bg-selection-hover`
             : isLastSelected && "bg-interactive-hover",
         isDropTarget && FILE_DROP_TARGET_CLASS,
       )}

@@ -36,8 +36,8 @@ export function AgentStatusPill({ onClick, active = false }: Props) {
         onClick={onClick}
         className={cn(
           "status-bar-item status-bar-badge border transition-colors",
-          "border-transparent text-muted-foreground hover:border-border/60 hover:bg-accent hover:text-foreground",
-          active && "border-border bg-accent text-foreground",
+          "border-transparent text-muted-foreground hover:border-border/60 hover:bg-interactive-hover hover:text-foreground",
+          active && "border-border/80 bg-interactive-active text-foreground",
         )}
         aria-label={label}
         aria-pressed={active}

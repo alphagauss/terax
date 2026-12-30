@@ -9,7 +9,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover";
+} from "@/components/controls/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { useCommandStore } from "@/modules/ai/commands/store";
@@ -586,7 +586,7 @@ function SessionPicker() {
       <PopoverContent
         align="start"
         onOpenAutoFocus={(event) => event.preventDefault()}
-        className="gap-0 overflow-hidden rounded-2xl p-1"
+        className="gap-0 overflow-hidden p-1"
         style={{
           width: popoverWidth,
           maxHeight: `min(${popoverMaxHeight}px, var(--radix-popover-content-available-height))`,
@@ -766,9 +766,9 @@ function SessionFilterRow({
   return (
     <label
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-xl py-1.5 pr-2.5 pl-7 text-left text-xs",
-        "hover:bg-accent focus-within:bg-accent",
-        selected && "bg-interactive-active",
+        "relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 pr-2.5 pl-7 text-left text-xs",
+        "hover:bg-interactive-hover focus-within:bg-interactive-hover",
+        selected && "bg-selection text-foreground",
       )}
     >
       <input

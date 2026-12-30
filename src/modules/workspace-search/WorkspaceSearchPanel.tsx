@@ -11,6 +11,7 @@ import {
 } from "@/modules/view-state";
 import { Hint } from "@/components/controls/tooltip";
 import { Button } from "@/components/controls/button";
+import { LIST_SELECTION_CLASS } from "@/components/controls/surface";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
@@ -438,7 +439,7 @@ export const WorkspaceSearchPanel = forwardRef<
                               className={cn(
                                 "flex h-6 w-full min-w-0 items-center gap-2 rounded-sm pr-2 pl-2 text-left font-mono text-[13px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
                                 selectedHitKey === hitKey(hit)
-                                  ? "bg-primary/12 text-foreground ring-1 ring-inset ring-primary/70"
+                                  ? `${LIST_SELECTION_CLASS} text-foreground`
                                   : "hover:bg-interactive-hover",
                               )}
                             >

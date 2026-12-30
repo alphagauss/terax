@@ -13,7 +13,7 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
-} from "@/components/ui/command";
+} from "@/components/controls/command";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import {
@@ -157,7 +157,7 @@ export function PythonInterpreterDialog({
       description={t("description")}
       className="w-[min(42rem,calc(100vw-2rem))] max-w-none"
     >
-      <Command className="rounded-4xl">
+      <Command>
         <CommandInput placeholder={t("searchPlaceholder")} disabled={loading} />
         <CommandList className="max-h-88">
           {loading ? (

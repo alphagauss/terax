@@ -40,13 +40,13 @@ type Props = {
   onCurrentReconnect: () => void;
 };
 
-const COMPACT_MENU_CONTENT = "min-w-52 rounded-xl p-1";
-const COMPACT_MENU_ITEM = "h-7 gap-1.5 rounded-lg px-2 text-[13px] font-normal";
+const COMPACT_MENU_CONTENT = "min-w-52 p-1";
+const COMPACT_MENU_ITEM = "h-7 gap-1.5 rounded-md px-2 text-[13px] font-normal";
 const COMPACT_MENU_SEPARATOR = "-mx-1 my-1";
 const COMPACT_MENU_SUB_TRIGGER =
-  "h-7 gap-1.5 rounded-lg px-2 text-[13px] font-normal";
+  "h-7 gap-1.5 rounded-md px-2 text-[13px] font-normal";
 const COMPACT_SSH_MENU_ITEM =
-  "min-h-10 gap-1.5 rounded-lg px-2 py-1 text-[12px] font-semibold";
+  "min-h-10 gap-1.5 rounded-md px-2 py-1 text-[12px] font-semibold";
 
 /** 在状态栏展示当前环境与 SSH Runtime 状态，并提供环境选择和共享重连入口。 */
 export function WorkspaceEnvSelector({
@@ -202,7 +202,7 @@ export function WorkspaceEnvSelector({
                       {group.name ?? t("workspace.defaultSshGroup")}
                     </span>
                   </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="max-h-(--radix-dropdown-menu-content-available-height) min-w-44 max-w-64 overflow-y-auto rounded-xl p-1">
+                  <DropdownMenuSubContent className="max-h-(--radix-dropdown-menu-content-available-height) min-w-44 max-w-64 overflow-y-auto p-1">
                     {group.profiles.map((profile) => {
                       const active =
                         env.kind === "ssh" && env.profileId === profile.id;

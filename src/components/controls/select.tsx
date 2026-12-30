@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { ComponentProps } from "react";
+import { POPOVER_SURFACE_CLASS } from "./surface";
 
 export {
   Select,
@@ -47,7 +48,11 @@ export function SelectContent({
   return (
     <BaseContent
       {...props}
-      className={cn("rounded-lg duration-control ease-standard", className)}
+      className={cn(
+        POPOVER_SURFACE_CLASS,
+        "duration-control ease-standard",
+        className,
+      )}
     />
   );
 }

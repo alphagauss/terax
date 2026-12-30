@@ -11,7 +11,7 @@ import {
   CommandItem,
   CommandList,
   CommandShortcut,
-} from "@/components/ui/command";
+} from "@/components/controls/command";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import {

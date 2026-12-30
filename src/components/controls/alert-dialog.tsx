@@ -3,6 +3,7 @@
  * 弹层、焦点管理和确认语义继续由 Radix 与基础组件负责。
  */
 import { Button } from "@/components/controls/button";
+import { MODAL_SURFACE_CLASS } from "@/components/controls/surface";
 import {
   AlertDialogContent as BaseContent,
   AlertDialogFooter as BaseFooter,
@@ -57,7 +58,8 @@ export function AlertDialogContent({
     <BaseContent
       {...props}
       className={cn(
-        "gap-section rounded-lg p-4 pt-3 text-xs duration-surface ease-standard [&_[data-slot=alert-dialog-title]]:text-sm [&_[data-slot=alert-dialog-description]]:text-xs",
+        MODAL_SURFACE_CLASS,
+        "gap-section p-4 pt-3 text-xs duration-surface ease-standard [&_[data-slot=alert-dialog-title]]:text-sm [&_[data-slot=alert-dialog-description]]:text-xs",
         className,
       )}
     />

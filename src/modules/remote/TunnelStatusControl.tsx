@@ -144,7 +144,7 @@ export function TunnelStatusControl() {
           aria-label={lifecycleError ?? t("tunnels.label")}
           type="button"
           onClick={() => setOpen(true)}
-          className="status-bar-item text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="status-bar-item text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
         >
           <HugeiconsIcon icon={Route01Icon} strokeWidth={1.75} />
           <span>

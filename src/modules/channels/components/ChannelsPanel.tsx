@@ -237,7 +237,7 @@ export function ChannelsPanel({ visible }: { visible: boolean }) {
           </div>
         ))}
         <form
-          className="flex items-center gap-1 rounded-2xl border border-border bg-background p-1.5 shadow-sm"
+          className="flex items-center gap-1 rounded-lg border border-border bg-background p-1.5 shadow-sm"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();

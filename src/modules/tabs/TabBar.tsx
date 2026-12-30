@@ -645,7 +645,6 @@ export function TabBar({
                       <>
                         {workspace.kind === "local" && (
                           <ContextMenuItem
-                            className="rounded-xl px-2.5 py-1.5 text-[13px]"
                             onSelect={() => void revealInFinder(filePath)}
                           >
                             {tr("common:fileActions.reveal")}
@@ -653,14 +652,12 @@ export function TabBar({
                         )}
                         {workspace.kind === "local" && <ContextMenuSeparator />}
                         <ContextMenuItem
-                          className="rounded-xl px-2.5 py-1.5 text-[13px]"
                           onSelect={() => void copyToClipboard(filePath)}
                         >
                           {tr("explorer:menu.copyPath")}
                         </ContextMenuItem>
                         <ContextMenuItem
                           disabled={!canCopyRelativePath}
-                          className="rounded-xl px-2.5 py-1.5 text-[13px]"
                           onSelect={() => {
                             if (canCopyRelativePath) {
                               void copyToClipboard(fileRelativePath);
@@ -672,14 +669,12 @@ export function TabBar({
                         <ContextMenuSeparator />
                         {t.kind === "editor" && isPythonFile(t.path) && (
                           <ContextMenuItem
-                            className="rounded-xl px-2.5 py-1.5 text-[13px]"
                             onSelect={() => onRunPythonFile(t.id, groupId)}
                           >
                             {tr("runPythonFile")}
                           </ContextMenuItem>
                         )}
                         <ContextMenuItem
-                          className="rounded-xl px-2.5 py-1.5 text-[13px]"
                           onSelect={() => onAttachFileToAgent(filePath)}
                         >
                           {tr("explorer:menu.attachToAgent")}
@@ -688,10 +683,7 @@ export function TabBar({
                       </>
                     )}
                     {t.kind === "terminal" && (
-                      <ContextMenuItem
-                        className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
-                        onSelect={() => setEditingId(t.id)}
-                      >
+                      <ContextMenuItem onSelect={() => setEditingId(t.id)}>
                         <HugeiconsIcon
                           icon={PencilEdit02Icon}
                           size={13}
@@ -703,13 +695,12 @@ export function TabBar({
                     {t.kind === "terminal" && <ContextMenuSeparator />}
                     <ContextMenuItem
                       disabled={!canCopySplit}
-                      className="rounded-xl px-2.5 py-1.5 text-[13px]"
                       onSelect={() => onSplitTab(t.id, "right", false)}
                     >
                       {tr("splitRight")}
                     </ContextMenuItem>
                     <ContextMenuSub>
-                      <ContextMenuSubTrigger className="rounded-xl px-2.5 py-1.5 text-[13px]">
+                      <ContextMenuSubTrigger>
                         {tr("splitAndMove")}
                       </ContextMenuSubTrigger>
                       <ContextMenuSubContent className="min-w-36 p-1">
@@ -718,7 +709,6 @@ export function TabBar({
                             <ContextMenuItem
                               key={direction}
                               disabled={tabs.length === 1}
-                              className="rounded-xl px-2.5 py-1.5 text-[13px]"
                               onSelect={() => onSplitTab(t.id, direction, true)}
                             >
                               {tr(`splitMove.${direction}`)}
@@ -781,10 +771,7 @@ export function TabBar({
                     {canClose && (
                       <>
                         <ContextMenuSeparator />
-                        <ContextMenuItem
-                          className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
-                          onSelect={() => onClose(t.id)}
-                        >
+                        <ContextMenuItem onSelect={() => onClose(t.id)}>
                           <HugeiconsIcon
                             icon={Cancel01Icon}
                             size={13}

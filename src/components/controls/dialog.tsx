@@ -9,6 +9,7 @@ import {
   DialogHeader as BaseHeader,
 } from "@/components/ui/dialog";
 import { dialogCloseIconButtonClassName } from "@/components/controls/close-button";
+import { MODAL_SURFACE_CLASS } from "@/components/controls/surface";
 import { Hint } from "@/components/controls/tooltip";
 import { cn } from "@/lib/utils";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
@@ -69,7 +70,8 @@ export function DialogContent({
       {...props}
       showCloseButton={false}
       className={cn(
-        "gap-section rounded-lg p-4 pt-3 text-xs duration-surface ease-standard [&_[data-slot=dialog-header]]:gap-1 [&_[data-slot=dialog-title]]:text-sm [&_[data-slot=dialog-description]]:text-xs",
+        MODAL_SURFACE_CLASS,
+        "gap-section p-4 pt-3 text-xs duration-surface ease-standard [&_[data-slot=dialog-header]]:gap-1 [&_[data-slot=dialog-title]]:text-sm [&_[data-slot=dialog-description]]:text-xs",
         showCloseButton && "[&_[data-slot=dialog-header]]:pr-8",
         className,
       )}

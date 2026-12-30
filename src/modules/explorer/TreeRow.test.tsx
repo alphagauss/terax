@@ -94,7 +94,7 @@ describe("EntryRow Git decorations", () => {
   );
 
   it.each([
-    ["selected", { isSelected: true }, "bg-primary/12"],
+    ["selected", { isSelected: true }, "bg-selection"],
     ["last selected", { isLastSelected: true }, "bg-interactive-hover"],
     [
       "the context-menu target",

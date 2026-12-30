@@ -5,14 +5,15 @@
 
 import { Button } from "@/components/controls/button";
 import { inlineCloseIconButtonClassName } from "@/components/controls/close-button";
-import { DEFAULT_SPACE_ID } from "@/modules/workbench/types";
-import { Hint } from "@/components/controls/tooltip";
-import { Kbd } from "@/components/ui/kbd";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover";
+} from "@/components/controls/popover";
+import { LIST_SELECTION_CLASS } from "@/components/controls/surface";
+import { DEFAULT_SPACE_ID } from "@/modules/workbench/types";
+import { Hint } from "@/components/controls/tooltip";
+import { Kbd } from "@/components/ui/kbd";
 import { cn } from "@/lib/utils";
 import { useShortcutLabel } from "@/modules/shortcuts";
 import { labelFor, TabIcon } from "@/modules/tabs";
@@ -324,7 +325,7 @@ export function SpaceSwitcher({
         onInteractOutside={(event) => {
           if (confirmingCloseAllTabs) event.preventDefault();
         }}
-        className="w-[20rem] gap-0 bg-transparent p-0 shadow-none ring-0 data-open:[--tw-enter-scale:1]! dark:ring-0"
+        className="w-[20rem] gap-0 border-0 bg-transparent p-0 shadow-none ring-0 data-open:[--tw-enter-scale:1]! dark:shadow-none dark:ring-0"
       >
         <SpaceSwitcherMotion
           ref={motion}
@@ -569,9 +570,9 @@ function SpaceRow({
         className={cn(
           "group relative flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/40",
           moveTarget
-            ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
+            ? "bg-selection ring-1 ring-inset ring-selection-border"
             : isActive
-              ? "bg-primary/15 hover:bg-primary/20 active:bg-primary/25"
+              ? `${LIST_SELECTION_CLASS} hover:bg-selection-hover`
               : "hover:bg-interactive-hover",
         )}
       >

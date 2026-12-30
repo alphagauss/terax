@@ -7,7 +7,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover";
+} from "@/components/controls/popover";
 import { ModelParameterFields } from "@/modules/ai/components/ModelParameterFields";
 import { modelRefKey, modelRefsEqual } from "@/modules/ai/config";
 import {

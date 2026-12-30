@@ -6,7 +6,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/components/ui/popover";
+} from "@/components/controls/popover";
 import { cn } from "@/lib/utils";
 import type {
   CapabilityReport,
@@ -65,7 +65,7 @@ export function CapabilityPopover({
         side="top"
         align="start"
         sideOffset={6}
-        className="w-[22rem] rounded-xl p-0"
+        className="w-[22rem] p-0"
       >
         <div className="flex items-start justify-between gap-3 border-b border-border/60 p-3">
           <div>

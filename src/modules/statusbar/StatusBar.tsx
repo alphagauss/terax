@@ -95,7 +95,7 @@ export function StatusBar({
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="status-bar-item min-w-0 max-w-44 text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="status-bar-item min-w-0 max-w-44 text-muted-foreground hover:bg-interactive-hover hover:text-foreground"
                 onClick={onSelectPython}
               >
                 <HugeiconsIcon icon={SourceCodeIcon} strokeWidth={2} />

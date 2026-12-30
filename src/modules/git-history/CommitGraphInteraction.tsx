@@ -5,7 +5,7 @@ import {
   Popover,
   PopoverAnchor,
   PopoverContent,
-} from "@/components/ui/popover";
+} from "@/components/controls/popover";
 import { CommitFileRow } from "@/modules/git-history/CommitDetail";
 import { GraphContinuation } from "@/modules/git-history/GraphRail";
 import type { GraphRow } from "@/modules/git-history/lib/graph";

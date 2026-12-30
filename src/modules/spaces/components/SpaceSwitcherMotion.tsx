@@ -2,6 +2,7 @@
  * Space 浮窗的展开与拖放归位。尺寸在状态边界提交，列表裁剪和后续行仅做位移。
  * 收起保留原展示树至过渡结束，滚动、拖动和容器变化会结束临时几何状态。
  */
+import { POPOVER_SURFACE_CLASS } from "@/components/controls/surface";
 import { Component, createRef, type ReactNode } from "react";
 import { readMotionDurationMs, readMotionEasing } from "@/lib/motion";
 import { RevealMotion } from "@/lib/revealMotion";
@@ -308,7 +309,7 @@ export class SpaceSwitcherMotion extends Component<
         <div
           ref={this.backdrop}
           aria-hidden
-          className="pointer-events-none absolute inset-0 origin-top rounded-3xl bg-popover shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10"
+          className={`pointer-events-none absolute inset-0 origin-top ${POPOVER_SURFACE_CLASS}`}
         />
         {this.props.children(this.state.present)}
       </div>

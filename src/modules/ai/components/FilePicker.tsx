@@ -3,7 +3,7 @@
  * 负责按 Space 展示当前进程内已经打开的文件。
  */
 
-import { PopoverContent } from "@/components/ui/popover";
+import { PopoverContent } from "@/components/controls/popover";
 import { cn } from "@/lib/utils";
 import type { OpenFileGroup } from "@/modules/ai/lib/openFileCandidates";
 import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";

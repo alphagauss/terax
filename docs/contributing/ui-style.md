@@ -8,7 +8,7 @@ Terax 使用紧凑桌面密度，业务页面复用公共控件与语义 token�
 
 - Hugeicons 使用包公开的单图标子路径导入，避免开发模式加载整套图标数据；保持现有图标形状、名称和交互不变。
 
-- 页面只声明布局与不同于默认的规格，不重复覆盖控件字号、圆角、焦点和动画；新通用规格放公共入口。
+- 页面只声明布局与不同于默认的规格，不重复覆盖控件字号、圆角、焦点和动画；新通用规格放公共入口。弹窗、命令面板、Popover、菜单和下拉列表统一采用紧凑锐利桌面圆角（模态表面 `rounded-xl`、浮层与卡片 `rounded-lg`、按钮与列表项 `rounded-md`、树行与细微标记 `rounded-sm`），复用 `components/controls/surface.ts`、`components/controls/popover.tsx`、`components/controls/command.tsx` 与 `components/menu/` 公共表面；列表选中态统一使用 `LIST_SELECTION_CLASS`，状态栏悬停反馈统一使用 `interactiveHover`。
 - 普通次要操作使用 `@/components/controls/button` 的 `ghost`：默认次要文字色，悬停和菜单打开时正文文字色，背景使用主题的半透明 `interactiveHover` 叠加所在面板底色，图标继承文字色。`ghost-warning` 使用主题 `warning` 语义色；`ghost-destructive` 始终显示危险色；`ghost-destructive-hover` 默认次要文字色、悬停和打开时危险色；有底色的危险操作继续用 `destructive`。业务不重复声明这些默认颜色、悬停色和打开色，尺寸用 `size`，布局由调用方提供。持续选中外观由业务明确选择现有 `secondary`、`outline` 等规格并提供 `aria-pressed`，不把当前模型、搜索类别或统计范围的取值自动当作视觉选中。业务包装可以组合图标、文字、菜单及特殊状态；已有规格不能表达的业务效果可以自定义，复用需求成立后再提取到公共控件。不要为同一常规效果新增按钮包装或颜色覆盖。
 - 普通悬停提示统一从 `@/components/controls/tooltip` 导入：简单文本使用 `Hint`，复合详情使用 `Tooltip`、`TooltipTrigger` 和 `TooltipContent`。窗口提供默认分组，独立面板可用 `TooltipProvider` 隔离分组；仅鼠标悬停触发，首次悬停 800ms 显示，关闭后 500ms 内同组切换免等待；聚焦、焦点恢复不触发，点击和窗口失活关闭提示，已展开弹层的入口不重复显示提示。业务代码仅声明内容和必要的定位、布局，不覆盖延迟、配色、字号、圆角和动效，不使用原生 `title` 充当提示。悬停提示随当前主题的 `popover` / `popoverForeground` 配色自动适配深浅模式。iframe 的可访问标题、编辑器补全与诊断、图表数据浮层不属于普通悬停提示。
 - 普通设置使用组内分隔行，供应商、Agent、SSH 连接等独立实体保留卡片或列表详情。同字段多选项使用一个容器内的勾选行，不逐项套卡片。
