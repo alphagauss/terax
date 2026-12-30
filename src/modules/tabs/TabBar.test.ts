@@ -139,7 +139,8 @@ function renderTabBar(
 
 describe("TabBar interaction colors", () => {
   it("uses shared active and hover semantics without mode overrides", () => {
-    expect(source).toContain("bg-interactive-active shadow-sm");
+    expect(source).toContain("bg-background shadow-xs");
+    expect(source).toContain("after:bg-primary");
     expect(source).toContain('"text-muted-foreground hover:text-foreground"');
     expect(source).not.toContain("hover:text-foreground/80");
   });

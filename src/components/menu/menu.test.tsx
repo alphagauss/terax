@@ -16,11 +16,12 @@ function classNameOf(node: ReactNode): string {
 
 describe("project menu defaults", () => {
   it("uses the compact file-explorer density by default", () => {
-    expect(classNameOf(DropdownMenuContent({}))).toContain(
-      "min-w-44 rounded-2xl p-1",
-    );
+    const contentClass = classNameOf(DropdownMenuContent({}));
+    expect(contentClass).toContain("rounded-lg");
+    expect(contentClass).toContain("min-w-44");
+    expect(contentClass).toContain("p-1");
     expect(classNameOf(DropdownMenuItem({}))).toContain(
-      "gap-2 rounded-xl px-2.5 py-1.5 text-[13px]",
+      "gap-2 rounded-md px-2 py-1.5 text-[13px]",
     );
   });
 
@@ -30,7 +31,7 @@ describe("project menu defaults", () => {
     );
     expect(className).toContain("min-w-60 rounded-xl p-0");
     expect(className).not.toContain("min-w-44");
-    expect(className).not.toContain("rounded-2xl");
+    expect(className).not.toContain("rounded-lg");
     expect(className).not.toContain("p-1");
   });
 });

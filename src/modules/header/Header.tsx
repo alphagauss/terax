@@ -46,13 +46,19 @@ function WindowEnvironmentLabel() {
   return (
     <span
       {...WINDOW_DRAG_REGION}
-      className="flex min-w-0 items-center gap-1.5 self-stretch text-xs text-info"
+      className={
+        env.kind === "local"
+          ? "inline-flex h-5 min-w-0 items-center gap-1 rounded-sm bg-interactive-hover px-1.5 text-[11px] font-medium text-muted-foreground"
+          : env.kind === "ssh"
+            ? "inline-flex h-5 min-w-0 items-center gap-1 rounded-sm border border-primary/25 bg-primary/12 px-1.5 text-[11px] font-medium text-info"
+            : "inline-flex h-5 min-w-0 items-center gap-1 rounded-sm border border-success/25 bg-success/12 px-1.5 text-[11px] font-medium text-success"
+      }
     >
       {env.kind === "local" ? (
         t("workspace.local")
       ) : (
         <>
-          <span {...WINDOW_DRAG_REGION} className="shrink-0">
+          <span {...WINDOW_DRAG_REGION} className="shrink-0 font-semibold">
             {env.kind === "ssh" ? "SSH" : "WSL"}
           </span>
           <span {...WINDOW_DRAG_REGION} className="truncate">

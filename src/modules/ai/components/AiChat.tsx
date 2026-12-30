@@ -842,7 +842,7 @@ const RenderedMessage = memo(function RenderedMessage({
         context.text ||
         context.chips.length ||
         messageMetadata(message).guided ? (
-          <MessageContent className="group-[.is-user]:bg-secondary group-[.is-user]:text-secondary-foreground">
+          <MessageContent className="group-[.is-user]:rounded-xl group-[.is-user]:rounded-br-sm group-[.is-user]:border group-[.is-user]:border-chat-user-border group-[.is-user]:bg-chat-user group-[.is-user]:text-secondary-foreground">
             {messageMetadata(message).guided ? (
               <span className="mb-1 inline-flex rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">
                 {t("chat.guided")}

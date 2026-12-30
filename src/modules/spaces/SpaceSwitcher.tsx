@@ -299,7 +299,12 @@ export function SpaceSwitcher({
             variant="ghost"
             size="sm"
           >
-            <span className="max-w-36 truncate text-xs font-medium">
+            <span
+              aria-hidden
+              className="size-1.5 shrink-0 rounded-full"
+              style={{ backgroundColor: accentFor(current) }}
+            />
+            <span className="max-w-36 truncate text-xs font-medium text-foreground">
               {current.id === DEFAULT_SPACE_ID
                 ? t("defaultSpace")
                 : current.name}
@@ -596,6 +601,11 @@ function SpaceRow({
             strokeWidth={2}
           />
         </button>
+        <span
+          aria-hidden
+          className="size-1.5 shrink-0 rounded-full"
+          style={{ backgroundColor: accentFor(space) }}
+        />
         {editing ? (
           <InlineRename
             initial={

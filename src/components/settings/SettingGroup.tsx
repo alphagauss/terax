@@ -23,7 +23,7 @@ export function SettingGroup({
           {actions}
         </div>
       ) : null}
-      <div className="@container rounded-lg border border-border/60 bg-card/60 divide-y divide-border/40 [&>*:first-child]:rounded-t-lg [&>*:last-child]:rounded-b-lg">
+      <div className="@container rounded-lg border border-border/80 bg-surface-elevated divide-y divide-border/50 [&>*:first-child]:rounded-t-lg [&>*:last-child]:rounded-b-lg">
         {children}
       </div>
     </section>

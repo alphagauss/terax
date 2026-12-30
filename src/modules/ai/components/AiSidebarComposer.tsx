@@ -100,7 +100,7 @@ export function AiSidebarComposer({ visible = true }: { visible?: boolean }) {
     <div className="relative z-10 shrink-0 px-3 pb-3">
       <div
         ref={drop.ref}
-        className="relative flex flex-col gap-2 rounded-2xl border border-border bg-background p-2.5 shadow-sm"
+        className="relative flex flex-col gap-2 rounded-xl border border-border bg-background p-2.5 shadow-sm transition-[border-color,box-shadow] duration-control ease-standard focus-within:border-ring/65 focus-within:shadow-[0_0_0_1px_color-mix(in_srgb,var(--ring)_24%,transparent)]"
       >
         {drop.active ? <FileDropOutline /> : null}
 
@@ -203,9 +203,10 @@ export function AiSidebarComposer({ visible = true }: { visible?: boolean }) {
               onClick={stopping ? c.stop : () => c.submit()}
               disabled={c.readOnly || (!c.isBusy && !c.canSend)}
               className={cn(
-                "rounded-full bg-foreground text-background transition-[background-color,color,opacity,transform] duration-control hover:bg-foreground/85",
-                guiding &&
-                  "bg-primary text-primary-foreground hover:bg-primary/85",
+                "rounded-full transition-[background-color,color,opacity,transform] duration-control",
+                stopping
+                  ? "bg-foreground text-background hover:bg-foreground/85"
+                  : "bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-70",
               )}
               aria-label={submitLabel}
             >

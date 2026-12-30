@@ -346,8 +346,11 @@ export function TabBar({
             >
               <span
                 className={cn(
-                  "absolute left-0 top-1/2 h-7 rounded-md bg-interactive-active shadow-sm ring-1 ring-inset",
-                  activeGroup ? "ring-primary/60" : "ring-foreground/[0.05]",
+                  "absolute left-0 top-1/2 h-7 rounded-md bg-background shadow-xs ring-1 ring-inset ring-border/80",
+                  "after:absolute after:inset-x-2.5 after:bottom-0 after:h-[2px] after:rounded-full after:transition-colors after:duration-control",
+                  activeGroup
+                    ? "after:bg-primary"
+                    : "after:bg-muted-foreground/35",
                 )}
                 style={
                   pill
@@ -977,7 +980,7 @@ export function TabIcon({ tab }: { tab: Tab }) {
         icon={Globe02Icon}
         size={14}
         strokeWidth={2}
-        className="shrink-0"
+        className="shrink-0 text-info"
       />
     );
   }
@@ -987,7 +990,7 @@ export function TabIcon({ tab }: { tab: Tab }) {
         icon={GitCompareIcon}
         size={14}
         strokeWidth={2}
-        className="shrink-0"
+        className="shrink-0 text-primary"
       />
     );
   }
@@ -997,7 +1000,7 @@ export function TabIcon({ tab }: { tab: Tab }) {
         icon={IncognitoIcon}
         size={14}
         strokeWidth={2}
-        className="shrink-0"
+        className="shrink-0 text-warning"
       />
     );
   }
@@ -1007,7 +1010,7 @@ export function TabIcon({ tab }: { tab: Tab }) {
         icon={GitCompareIcon}
         size={14}
         strokeWidth={2}
-        className="shrink-0"
+        className="shrink-0 text-git-modified"
       />
     );
   }

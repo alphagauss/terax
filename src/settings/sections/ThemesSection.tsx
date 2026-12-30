@@ -211,9 +211,11 @@ export function ThemesSection() {
               theme.variants.light;
             const c = v?.colors;
             const swatchBg = c?.background ?? "var(--background)";
+            const swatchSidebar = c?.sidebar ?? c?.card ?? swatchBg;
             const swatchFg = c?.foreground ?? "var(--foreground)";
             const swatchAccent = c?.primary ?? c?.accent ?? "var(--accent)";
             const swatchMuted = c?.muted ?? "var(--muted)";
+            const swatchBorder = c?.border ?? "var(--border)";
             const selected = themeId === theme.id;
             const isCustom = customIds.has(theme.id);
             return (
@@ -223,29 +225,56 @@ export function ThemesSection() {
                   aria-pressed={selected}
                   onClick={() => setThemeId(theme.id)}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-lg border p-2.5 text-left transition-[color,background-color,border-color,box-shadow] duration-control ease-standard focus-visible:outline-none focus-visible:ring-0",
+                    "flex w-full items-center gap-3 rounded-lg border bg-surface-elevated/60 p-2.5 text-left transition-[color,background-color,border-color,box-shadow] duration-control ease-standard focus-visible:outline-none focus-visible:ring-0",
                     isCustom && "pr-16",
                     selected
-                      ? "border-foreground/60 ring-1 ring-foreground/20"
-                      : "border-border/60 hover:border-border",
+                      ? "border-primary/70 bg-selection/60 ring-1 ring-inset ring-primary/30"
+                      : "border-border/70 hover:border-border hover:bg-surface-elevated",
                   )}
                 >
                   <div
-                    className="flex h-10 w-14 shrink-0 items-center justify-center gap-1 rounded-md border border-border/40"
-                    style={{ background: swatchBg }}
+                    className="flex h-10 w-14 shrink-0 overflow-hidden rounded-md border"
+                    style={{
+                      background: swatchBg,
+                      borderColor: swatchBorder,
+                    }}
                   >
-                    <span
-                      className="h-5 w-2 rounded-sm"
-                      style={{ background: swatchAccent }}
-                    />
-                    <span
-                      className="h-5 w-2 rounded-sm"
-                      style={{ background: swatchFg, opacity: 0.7 }}
-                    />
-                    <span
-                      className="h-5 w-2 rounded-sm"
-                      style={{ background: swatchMuted }}
-                    />
+                    <div
+                      className="flex w-4 shrink-0 flex-col gap-1 border-r p-1"
+                      style={{
+                        background: swatchSidebar,
+                        borderColor: swatchBorder,
+                      }}
+                    >
+                      <span
+                        className="h-1.5 w-full rounded-[2px]"
+                        style={{ background: swatchAccent }}
+                      />
+                      <span
+                        className="h-1 w-full rounded-[2px]"
+                        style={{ background: swatchFg, opacity: 0.3 }}
+                      />
+                      <span
+                        className="h-1 w-3/4 rounded-[2px]"
+                        style={{ background: swatchFg, opacity: 0.2 }}
+                      />
+                    </div>
+                    <div className="flex flex-1 flex-col justify-between p-1.5">
+                      <div className="flex flex-col gap-1">
+                        <span
+                          className="h-1 w-4/5 rounded-full"
+                          style={{ background: swatchFg, opacity: 0.72 }}
+                        />
+                        <span
+                          className="h-1 w-3/5 rounded-full"
+                          style={{ background: swatchMuted }}
+                        />
+                      </div>
+                      <span
+                        className="h-1.5 w-5 self-end rounded-full"
+                        style={{ background: swatchAccent }}
+                      />
+                    </div>
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-[12.5px] font-medium">

@@ -103,7 +103,7 @@ it("对话错误不覆盖在线连接的绿色状态点", async () => {
   await act(async () =>
     root.render(<ChannelStatusRows onActivate={vi.fn()} />),
   );
-  expect(container.querySelector(".bg-emerald-500")).not.toBeNull();
+  expect(container.querySelector(".bg-success")).not.toBeNull();
   expect(container.querySelector(".bg-destructive")).toBeNull();
   expect(
     container.querySelector('[aria-label="errors.delivery"]'),
