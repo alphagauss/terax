@@ -1108,8 +1108,10 @@ export const FileExplorer = memo(
           if (row.isDir && row.isExpanded) {
             tree.toggle(row.path);
           } else {
-            const parent = row.path.slice(0, row.path.lastIndexOf("/"));
-            if (parent && parent !== rootPath) selectPath(parent);
+            const parent = dirname(row.path);
+            if (parent && parent !== row.path && parent !== rootPath) {
+              selectPath(parent);
+            }
           }
           break;
         }

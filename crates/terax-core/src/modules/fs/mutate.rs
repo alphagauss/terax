@@ -101,13 +101,19 @@ pub async fn fs_rename(
     }
     let from_p = resolve_path(&from, &workspace);
     let to_p = resolve_path(&to, &workspace);
-    if !from_p.exists() {
+    if super::no_replace::metadata_if_exists(&from_p)
+        .map_err(|error| error.to_string())?
+        .is_none()
+    {
         return Err(format!("not found: {}", from_p.display()));
     }
-    if to_p.exists() {
+    if super::no_replace::metadata_if_exists(&to_p)
+        .map_err(|error| error.to_string())?
+        .is_some()
+    {
         return Err(format!("already exists: {}", to_p.display()));
     }
-    std::fs::rename(&from_p, &to_p).map_err(|e| {
+    super::no_replace::rename_no_replace(&from_p, &to_p).map_err(|e| {
         log::debug!(
             "fs_rename({} -> {}) failed: {e}",
             from_p.display(),
@@ -362,6 +368,21 @@ mod tests {
         assert!(nested.is_dir());
         let err = fs_create_dir(s(nested), None).await.unwrap_err();
         assert!(err.contains("already exists"), "got: {err}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rename_preserves_dangling_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("source");
+        let to = dir.path().join("link");
+        std::fs::write(&from, "content").unwrap();
+        std::os::unix::fs::symlink("missing", &to).unwrap();
+        assert!(fs_rename(s(from.clone()), s(to.clone()), None)
+            .await
+            .is_err());
+        assert!(to.is_symlink());
+        assert!(from.exists());
     }
 
     #[tokio::test]

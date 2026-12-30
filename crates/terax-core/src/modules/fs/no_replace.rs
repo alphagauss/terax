@@ -2,6 +2,15 @@
 
 use std::path::Path;
 
+/// 使用 `symlink_metadata` 检查目标是否存在，避免跟随并忽略悬空符号链接。
+pub(crate) fn metadata_if_exists(path: &Path) -> std::io::Result<Option<std::fs::Metadata>> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// 将来源移动到空闲目标，目标已存在时保留双方。
 #[cfg(windows)]
 pub fn rename_no_replace(source: &Path, target: &Path) -> std::io::Result<()> {
@@ -73,4 +82,28 @@ pub fn rename_no_replace(_source: &Path, _target: &Path) -> std::io::Result<()> 
         std::io::ErrorKind::Unsupported,
         "atomic no-replace rename is not supported on this platform",
     ))
+}
+
+#[test]
+fn concurrent_publish_keeps_the_losing_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("published");
+    let barrier = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        for name in ["first", "second"] {
+            let source = dir.path().join(name);
+            std::fs::write(&source, name).unwrap();
+            let (target, barrier) = (&target, &barrier);
+            scope.spawn(move || {
+                barrier.wait();
+                if rename_no_replace(&source, target).is_ok() {
+                    assert_eq!(std::fs::read_to_string(target).unwrap(), name);
+                } else {
+                    assert_eq!(std::fs::read_to_string(source).unwrap(), name);
+                }
+            });
+        }
+    });
+    assert!(target.exists());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
 }

@@ -600,8 +600,23 @@ fn commit_local_write(staged: NamedTempFile, target: &Path) -> std::io::Result<u
         .unwrap_or(0))
 }
 
+/// 若目标路径为有效符号链接，解析其真实目标文件，避免原子替换直接抹掉符号链接本身。
+fn resolve_write_target(link: &Path) -> Option<Option<std::path::PathBuf>> {
+    fs::symlink_metadata(link)
+        .is_ok_and(|meta| meta.file_type().is_symlink())
+        .then(|| fs::canonicalize(link).ok())
+}
+
 fn write_atomic(target: &Path, content: &[u8]) -> std::io::Result<u64> {
-    commit_local_write(stage_local_write(target, content)?, target)
+    let behind = resolve_write_target(target).flatten();
+    let write_path = behind.as_deref().unwrap_or(target);
+    let staged = stage_local_write(write_path, content)?;
+    if behind.is_some() && fs::canonicalize(target).ok() != behind {
+        return Err(std::io::Error::other(
+            "symlink target changed while staging write",
+        ));
+    }
+    commit_local_write(staged, write_path)
 }
 
 /// 在保留已有权限的同时原子替换本地文件，并返回新的修改时间。
@@ -653,6 +668,14 @@ fn checked_write_sync(
     expected: &FileVersion,
 ) -> Result<CheckedWriteResult, String> {
     let new_revision = content_revision(content);
+    // 编辑器保存符号链接时应写入链接背后的真实文件；悬空链接在带版本校验时视为缺失冲突。
+    let link = target;
+    let behind = resolve_write_target(link);
+    if behind == Some(None) {
+        return Ok(CheckedWriteResult::Conflict { current: None });
+    }
+    let behind = behind.flatten();
+    let target = behind.as_deref().unwrap_or(link);
 
     let metadata = match fs::metadata(target) {
         Ok(metadata) => metadata,
@@ -689,6 +712,13 @@ fn checked_write_sync(
     }
 
     let staged = stage_local_write(target, content).map_err(|error| error.to_string())?;
+    if behind.is_some() && fs::canonicalize(link).ok() != behind {
+        return Ok(CheckedWriteResult::Conflict {
+            current: fs::metadata(link)
+                .ok()
+                .map(|metadata| observed_metadata(&metadata)),
+        });
+    }
     let current = observe_local_file(target)?;
     if current.as_ref().and_then(|value| value.revision.as_deref()) == Some(new_revision.as_str()) {
         if let Some(current) = current {
@@ -1378,6 +1408,37 @@ mod tests {
         let bytes = read_local_bounded(&target, 4, 10).unwrap();
 
         assert_eq!(bytes, b"01234");
+    }
+
+    #[test]
+    fn saving_through_symlink_keeps_link_and_checks_target_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("note.txt");
+        let link = dir.path().join("alias.txt");
+        std::fs::write(&target, b"base").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        #[cfg(windows)]
+        if let Err(error) = std::os::windows::fs::symlink_file(&target, &link) {
+            if error.raw_os_error() == Some(1314) {
+                return;
+            }
+            panic!("{error}");
+        }
+        let expected = version(&target, b"base");
+        assert!(matches!(
+            checked_write_sync(&link, b"local", &expected).unwrap(),
+            CheckedWriteResult::Written { .. }
+        ));
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read(&target).unwrap(), b"local");
+        assert!(matches!(
+            checked_write_sync(&link, b"stale", &expected).unwrap(),
+            CheckedWriteResult::Conflict { .. }
+        ));
+        write_atomic(&link, b"forced").unwrap();
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read(&target).unwrap(), b"forced");
     }
 
     #[test]

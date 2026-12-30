@@ -65,6 +65,8 @@ export function joinPath(parent: string, name: string): string {
 export function dirname(path: string): string {
   const i = path.lastIndexOf("/");
   if (i <= 0) return "/";
+  // 保留 Windows 盘符根目录斜杠（如 C:/file.txt -> C:/，避免截成相对盘符 C:）。
+  if (i === 2 && /^[A-Za-z]:/.test(path)) return path.slice(0, 3);
   return path.slice(0, i);
 }
 

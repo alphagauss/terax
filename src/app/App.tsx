@@ -18,6 +18,7 @@ import { ErrorHost } from "@/components/errors/ErrorHost";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/controls/tooltip";
 import { useChannelsHost } from "@/modules/channels/useChannelsHost";
+import { documentPathIdentity } from "@/lib/pathIdentity";
 import { flushSharedStoreWrites } from "@/lib/sharedStore";
 import { quoteShellArg } from "@/lib/shellQuote";
 import { usePresence } from "@/lib/usePresence";
@@ -994,14 +995,20 @@ export default function App() {
 
   const handlePathRenamed = useCallback(
     (from: string, to: string) => {
+      const workspace = currentWorkspaceEnv();
+      const fromKey = documentPathIdentity(workspace, from);
+      const fromPrefix = fromKey.endsWith("/") ? fromKey : `${fromKey}/`;
+      const normalizedTo = to.replace(/\/+$/, "");
       for (const t of tabs) {
         if (t.kind !== "editor" && t.kind !== "markdown") continue;
-        if (t.path === from) {
+        const tabKey = documentPathIdentity(workspace, t.path);
+        if (tabKey === fromKey) {
           const i = to.lastIndexOf("/");
           updateTab(t.id, { path: to, title: i === -1 ? to : to.slice(i + 1) });
-        } else if (t.path.startsWith(`${from}/`)) {
-          const suffix = t.path.slice(from.length);
-          const newPath = `${to}${suffix}`;
+        } else if (tabKey.startsWith(fromPrefix)) {
+          const normalizedTab = t.path.replace(/\\/g, "/");
+          const suffix = normalizedTab.slice(fromPrefix.length - 1);
+          const newPath = `${normalizedTo}${suffix}`;
           const i = newPath.lastIndexOf("/");
           updateTab(t.id, {
             path: newPath,

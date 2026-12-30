@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ancestorDirs,
+  dirname,
   fileTreeScopes,
   isPathDeleting,
   overlapsDeletingPath,
@@ -37,6 +38,12 @@ describe("ancestorDirs", () => {
 
   it("does not reveal paths outside the current root", () => {
     expect(ancestorDirs("/workspace", "/other/main.ts")).toEqual([]);
+  });
+
+  it("keeps Windows drive roots absolute in dirname", () => {
+    expect(dirname("C:/file.txt")).toBe("C:/");
+    expect(dirname("C:/dir/file.txt")).toBe("C:/dir");
+    expect(dirname("/file.txt")).toBe("/");
   });
 });
 

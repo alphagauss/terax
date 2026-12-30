@@ -4,6 +4,7 @@
  */
 
 import { tabCloseDocuments } from "@/app/lib/tabCloseDocuments";
+import { documentPathIdentity } from "@/lib/pathIdentity";
 import { hasOtherDocumentView, isDocumentTab } from "@/modules/editor";
 import { terminalNeedsCloseConfirmation } from "@/modules/terminal";
 import type { Tab } from "@/modules/workbench";
@@ -147,11 +148,15 @@ export function useTabCloseGuards({ getTabs, disposeTabs }: Params) {
 
   const handlePathDeleted = useCallback(
     (path: string) => {
+      const workspace = currentWorkspaceEnv();
+      const targetKey = documentPathIdentity(workspace, path);
+      const prefix = targetKey.endsWith("/") ? targetKey : `${targetKey}/`;
       const dirty: number[] = [];
       const clean: number[] = [];
       for (const t of getTabs()) {
         if (t.kind !== "editor" && t.kind !== "markdown") continue;
-        if (t.path !== path && !t.path.startsWith(`${path}/`)) continue;
+        const tabKey = documentPathIdentity(workspace, t.path);
+        if (tabKey !== targetKey && !tabKey.startsWith(prefix)) continue;
         if (t.dirty) {
           dirty.push(t.id);
         } else {
@@ -159,7 +164,11 @@ export function useTabCloseGuards({ getTabs, disposeTabs }: Params) {
         }
       }
       if (clean.length > 0) disposeTabs(clean);
-      if (dirty.length > 0) setPendingDeleteTabs(dirty);
+      if (dirty.length > 0) {
+        setPendingDeleteTabs((prev) =>
+          prev ? [...new Set([...prev, ...dirty])] : dirty,
+        );
+      }
     },
     [disposeTabs, getTabs],
   );
