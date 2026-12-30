@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { isAllowedPreviewUrl, isLocalPreviewUrl } from "./lib/previewUrl";
 import {
   WebPreviewAddressBar,
   type WebPreviewAddressBarHandle,
@@ -70,7 +71,8 @@ export const WebPreviewPane = forwardRef<WebPreviewPaneHandle, Props>(
       [url],
     );
 
-    const showXfoHint = url ? !isLocalUrl(url) : false;
+    const allowed = url ? isAllowedPreviewUrl(url) : true;
+    const showXfoHint = url && allowed ? !isLocalPreviewUrl(url) : false;
 
     return (
       <div
@@ -99,12 +101,16 @@ export const WebPreviewPane = forwardRef<WebPreviewPaneHandle, Props>(
         ) : null}
         <div
           className={
-            url
+            url && allowed
               ? "relative min-h-0 flex-1 bg-white"
               : "relative min-h-0 flex-1 bg-background"
           }
         >
-          {url ? (
+          {url && !allowed ? (
+            <div className="flex h-full w-full items-center justify-center p-6 text-center">
+              <p className="text-xs text-destructive">{t("blockedUrl")}</p>
+            </div>
+          ) : url ? (
             loaded ? (
               <iframe
                 key={`${url}#${nonce}`}
@@ -191,21 +197,6 @@ function EmptyState() {
   );
 }
 
-function isLocalUrl(url: string): boolean {
-  try {
-    const u = new URL(url);
-    const h = u.hostname;
-    return (
-      h === "localhost" ||
-      h === "127.0.0.1" ||
-      h === "0.0.0.0" ||
-      h === "[::1]" ||
-      h.endsWith(".localhost")
-    );
-  } catch {
-    return false;
-  }
-}
 /**
  * 本文件渲染开发服务器网页预览及其空闲挂起状态。
  * 负责 iframe 生命周期和恢复入口，不管理开发服务器进程。

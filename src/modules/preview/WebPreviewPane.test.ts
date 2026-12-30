@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { isAllowedPreviewUrl, isLocalPreviewUrl } from "./lib/previewUrl";
 import {
   scheduleWebPreviewSuspension,
   WEB_PREVIEW_SUSPEND_AFTER_MS,
@@ -88,5 +89,25 @@ describe("WebPreviewPane", () => {
 
   it("sets referrerPolicy to no-referrer", () => {
     expect(iframeJsx).toMatch(/referrerPolicy="no-referrer"/);
+  });
+
+  it("blocks reserved app hosts, credentials, non-http schemes and same-origin URLs", () => {
+    const appOrigin = "http://localhost:1420";
+    for (const blocked of [
+      "http://asset.localhost/C:/repo/demo.html",
+      "https://tauri.localhost",
+      "http://ipc.localhost",
+      "http://terax-pty.localhost",
+      "file:///etc/passwd",
+      "javascript:alert(1)",
+      "http://user:pass@localhost:3000",
+      "http://localhost:1420/settings",
+    ]) {
+      expect(isAllowedPreviewUrl(blocked, appOrigin), blocked).toBe(false);
+      expect(isLocalPreviewUrl(blocked, appOrigin), blocked).toBe(false);
+    }
+    expect(isAllowedPreviewUrl("http://localhost:3000", appOrigin)).toBe(true);
+    expect(isLocalPreviewUrl("http://127.0.0.2:8080", appOrigin)).toBe(true);
+    expect(isLocalPreviewUrl("https://example.com", appOrigin)).toBe(false);
   });
 });

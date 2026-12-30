@@ -4,7 +4,7 @@
 //! AI、Channel 与图片下载复用网络边界；不管理平台协议或业务重试。
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
@@ -52,50 +52,96 @@ fn is_blocked_host_name(host: &str) -> bool {
 }
 
 /// 将 IP 归类为公开、私有、回环或必须无条件拒绝的元数据地址。
+///
+/// IPv6 可携带嵌入的 IPv4 目标（mapped、compatible、SIIT-translated、NAT64、6to4、Teredo），
+/// 需按最严格的嵌入地址定级；全局单播（`2000::/3`）之外的地址均视为非公网。
 fn ip_kind(ip: IpAddr) -> IpKind {
     match ip {
-        IpAddr::V4(v) => {
-            let o = v.octets();
-            // Cloud metadata IPv4: 169.254.169.254
-            if v.is_link_local() {
-                return IpKind::BlockedMetadata;
-            }
-            if v.is_loopback() || v.is_unspecified() || v.is_broadcast() || v.is_multicast() {
-                return IpKind::Loopback;
-            }
-            // RFC1918 + CGNAT + benchmarking + IETF
-            if o[0] == 10
-                || (o[0] == 172 && (16..=31).contains(&o[1]))
-                || (o[0] == 192 && o[1] == 168)
-                || (o[0] == 100 && (64..=127).contains(&o[1]))
-                || (o[0] == 198 && (o[1] == 18 || o[1] == 19))
-            {
-                return IpKind::Private;
-            }
-            IpKind::Public
+        IpAddr::V4(v) => ipv4_kind(v),
+        IpAddr::V6(v) => ipv6_kind(v),
+    }
+}
+
+fn ipv4_kind(v: Ipv4Addr) -> IpKind {
+    let o = v.octets();
+    // 云元数据 IPv4: 169.254.169.254 及链路本地段
+    if v.is_link_local() {
+        return IpKind::BlockedMetadata;
+    }
+    // 0.0.0.0/8 在多数协议栈上指向本机
+    if v.is_loopback() || o[0] == 0 || v.is_broadcast() || v.is_multicast() {
+        return IpKind::Loopback;
+    }
+    // RFC1918、CGNAT、基准测试、IETF 保留、文档与未来保留段
+    if o[0] == 10
+        || (o[0] == 172 && (16..=31).contains(&o[1]))
+        || (o[0] == 192 && o[1] == 168)
+        || (o[0] == 100 && (64..=127).contains(&o[1]))
+        || (o[0] == 198 && (o[1] == 18 || o[1] == 19))
+        || (o[0] == 192 && o[1] == 0 && o[2] == 0)
+        || (o[0] == 192 && o[1] == 0 && o[2] == 2)
+        || (o[0] == 198 && o[1] == 51 && o[2] == 100)
+        || (o[0] == 203 && o[1] == 0 && o[2] == 113)
+        || o[0] >= 240
+    {
+        return IpKind::Private;
+    }
+    IpKind::Public
+}
+
+fn ipv6_kind(v: Ipv6Addr) -> IpKind {
+    let s = v.segments();
+    if v.is_unspecified() || v.is_loopback() || v.is_multicast() {
+        return IpKind::Loopback;
+    }
+    // 云元数据 IPv6 (AWS): fd00:ec2::254
+    if s[0] == 0xfd00 && s[1] == 0xec2 {
+        return IpKind::BlockedMetadata;
+    }
+    // fe80::/10 链路本地
+    if s[0] & 0xffc0 == 0xfe80 {
+        return IpKind::BlockedMetadata;
+    }
+    if let Some(embedded) = embedded_ipv4(&s) {
+        return embedded
+            .into_iter()
+            .flatten()
+            .map(ipv4_kind)
+            .max_by_key(|kind| kind.severity())
+            .unwrap_or(IpKind::Public);
+    }
+    // 全局单播 2000::/3 之外的地址（含 fc00::/7、fec0::/10、100::/64、本地 NAT64 等）一律按非公网处理
+    if s[0] & 0xe000 != 0x2000 {
+        return IpKind::Private;
+    }
+    // IETF 协议分配 2001::/23（Teredo 已在上方处理）、文档网段 2001:db8::/32 与 3fff::/20
+    if s[0] == 0x2001 && (s[1] < 0x0200 || s[1] == 0x0db8) || s[0] == 0x3fff && s[1] < 0x1000 {
+        return IpKind::Private;
+    }
+    IpKind::Public
+}
+
+/// 提取 IPv6 过渡机制地址中嵌入的 IPv4 地址。
+fn embedded_ipv4(s: &[u16; 8]) -> Option<[Option<Ipv4Addr>; 2]> {
+    let v4 = |hi: u16, lo: u16| {
+        let [a, b] = hi.to_be_bytes();
+        let [c, d] = lo.to_be_bytes();
+        Some(Ipv4Addr::new(a, b, c, d))
+    };
+    match s {
+        // ::ffff:a.b.c.d (mapped) 与 ::a.b.c.d (compatible)
+        [0, 0, 0, 0, 0, 0xffff, hi, lo] | [0, 0, 0, 0, 0, 0, hi, lo] => Some([v4(*hi, *lo), None]),
+        // ::ffff:0:a.b.c.d (SIIT-translated)
+        [0, 0, 0, 0, 0xffff, 0, hi, lo] => Some([v4(*hi, *lo), None]),
+        // 64:ff9b::/96 (NAT64)
+        [0x64, 0xff9b, 0, 0, 0, 0, hi, lo] => Some([v4(*hi, *lo), None]),
+        // 2002::/16 (6to4)
+        [0x2002, hi, lo, ..] => Some([v4(*hi, *lo), None]),
+        // 2001:0::/32 (Teredo): 服务器在 2-3 段，客户端地址在 6-7 段按位取反
+        [0x2001, 0, server_hi, server_lo, _, _, client_hi, client_lo] => {
+            Some([v4(*server_hi, *server_lo), v4(!*client_hi, !*client_lo)])
         }
-        IpAddr::V6(v) => {
-            if let Some(mapped) = v.to_ipv4_mapped() {
-                return ip_kind(IpAddr::V4(mapped));
-            }
-            if v.is_loopback() || v.is_unspecified() || v.is_multicast() {
-                return IpKind::Loopback;
-            }
-            // Cloud metadata IPv6 (AWS): fd00:ec2::254
-            let segs = v.segments();
-            if segs[0] == 0xfd00 && segs[1] == 0xec2 {
-                return IpKind::BlockedMetadata;
-            }
-            // fe80::/10 link-local
-            if segs[0] & 0xffc0 == 0xfe80 {
-                return IpKind::BlockedMetadata;
-            }
-            // fc00::/7 unique-local (private)
-            if segs[0] & 0xfe00 == 0xfc00 {
-                return IpKind::Private;
-            }
-            IpKind::Public
-        }
+        _ => None,
     }
 }
 
@@ -105,6 +151,17 @@ enum IpKind {
     Private,
     Loopback,
     BlockedMetadata,
+}
+
+impl IpKind {
+    fn severity(self) -> u8 {
+        match self {
+            Self::Public => 0,
+            Self::Private => 1,
+            Self::Loopback => 2,
+            Self::BlockedMetadata => 3,
+        }
+    }
 }
 
 /// 识别 URL host 中可能带方括号的 IP 字面量。
@@ -1000,6 +1057,49 @@ mod tests {
             ip_kind(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1))),
             IpKind::Public
         );
+        assert_eq!(
+            ip_kind("2606:4700:4700::1111".parse().unwrap()),
+            IpKind::Public
+        );
+    }
+
+    #[test]
+    fn ipv6_embedded_ipv4_and_reserved_ranges_cannot_bypass_ssrf_guard() {
+        // IPv4-compatible / SIIT-translated / NAT64 / 6to4 / Teredo 嵌入元数据或回环地址
+        assert_eq!(
+            ip_kind("::169.254.169.254".parse().unwrap()),
+            IpKind::BlockedMetadata
+        );
+        assert_eq!(ip_kind("::127.0.0.1".parse().unwrap()), IpKind::Loopback);
+        assert_eq!(
+            ip_kind("::ffff:0:169.254.169.254".parse().unwrap()),
+            IpKind::BlockedMetadata
+        );
+        assert_eq!(
+            ip_kind("64:ff9b::169.254.169.254".parse().unwrap()),
+            IpKind::BlockedMetadata
+        );
+        assert_eq!(
+            ip_kind("64:ff9b::10.0.0.1".parse().unwrap()),
+            IpKind::Private
+        );
+        assert_eq!(
+            ip_kind("2002:a9fe:a9fe::1".parse().unwrap()),
+            IpKind::BlockedMetadata
+        );
+        assert_eq!(ip_kind("2002:7f00:1::1".parse().unwrap()), IpKind::Loopback);
+        // Teredo: client 169.254.169.254 按位取反为 5601:5601
+        assert_eq!(
+            ip_kind("2001:0000:0808:0808:0000:0000:5601:5601".parse().unwrap()),
+            IpKind::BlockedMetadata
+        );
+        // 非公网保留 IPv4 与 IPv6 网段
+        assert_eq!(ip_kind("0.1.2.3".parse().unwrap()), IpKind::Loopback);
+        assert_eq!(ip_kind("240.0.0.1".parse().unwrap()), IpKind::Private);
+        assert_eq!(ip_kind("192.0.2.1".parse().unwrap()), IpKind::Private);
+        assert_eq!(ip_kind("fec0::1".parse().unwrap()), IpKind::Private);
+        assert_eq!(ip_kind("100::1".parse().unwrap()), IpKind::Private);
+        assert_eq!(ip_kind("2001:db8::1".parse().unwrap()), IpKind::Private);
     }
 
     #[test]

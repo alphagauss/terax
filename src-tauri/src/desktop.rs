@@ -263,6 +263,7 @@ pub fn run() {
             commands::search::fs_search,
             commands::search::fs_content_search,
             commands::search::fs_glob,
+            commands::agent::agent_read_workspace_instruction,
             commands::agent::agent_file_read,
             commands::agent::agent_file_find,
             commands::agent::agent_file_grep,

@@ -3,8 +3,20 @@
 //! 只转换 Tauri 上下文与输出通道，业务规则由共享服务负责。
 
 use crate::modules::fs::agent::{self as service, *};
-use crate::modules::workspace::WorkspaceRegistry;
+use crate::modules::fs::file::ReadResult;
+use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
 use tauri::{AppHandle, State};
+
+/// 读取当前工作区内的项目指令文件，拒绝越界软链和敏感路径。
+#[tauri::command]
+pub async fn agent_read_workspace_instruction(
+    registry: State<'_, WorkspaceRegistry>,
+    root: String,
+    path: String,
+    workspace: Option<WorkspaceEnv>,
+) -> Result<Option<ReadResult>, String> {
+    service::agent_read_workspace_instruction(registry.inner(), root, path, workspace).await
+}
 
 /// 读取当前工作区内的普通 UTF-8 文件，并记录聊天级文件版本。
 #[tauri::command]

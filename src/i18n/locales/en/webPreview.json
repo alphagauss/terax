@@ -1,5 +1,6 @@
 {
   "iframeTitle": "Web Preview",
+  "blockedUrl": "This URL cannot be loaded in preview.",
   "xfoHint": "Many public sites refuse to embed (X-Frame-Options). If the page is blank, open it externally.",
   "suspended": {
     "title": "Web Preview suspended",

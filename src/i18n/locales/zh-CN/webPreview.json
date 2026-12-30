@@ -1,5 +1,6 @@
 {
   "iframeTitle": "网页预览",
+  "blockedUrl": "此 URL 无法在预览中加载。",
   "xfoHint": "许多公共网站拒绝被嵌入（X-Frame-Options）。如果页面空白，请在外部打开。",
   "suspended": {
     "title": "网页预览已挂起",

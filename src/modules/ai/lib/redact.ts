@@ -21,8 +21,85 @@ const PATTERNS: Array<{ kind: string; re: RegExp }> = [
   },
 ];
 
+const PRIVATE_KEY_MASK = "<REDACTED:private-key>";
+const PRIVATE_KEY_BOUNDARY =
+  /-----(BEGIN|END) ((?:[A-Z0-9]+[ -])*PRIVATE KEY(?: BLOCK)?)-----/g;
+
+function trimEndChars(value: string, chars: string): string {
+  let end = value.length;
+  while (end > 0 && chars.includes(value[end - 1])) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
+function trimStartChars(value: string, chars: string): string {
+  let start = 0;
+  while (start < value.length && chars.includes(value[start])) {
+    start += 1;
+  }
+  return value.slice(start);
+}
+
+/** 屏蔽多行或 JSON 转义换行中的 PEM/OpenSSH/PGP 私钥块，保留证书、公钥和普通字面量。 */
+function redactPrivateKeys(text: string): string {
+  if (!text.includes("PRIVATE KEY")) return text;
+  let out = "";
+  let cursor = 0;
+  let open: { label: string; escaped: boolean } | null = null;
+  PRIVATE_KEY_BOUNDARY.lastIndex = 0;
+  for (const match of text.matchAll(PRIVATE_KEY_BOUNDARY)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    const kind = match[1];
+    const label = match[2];
+    const before = trimEndChars(text.slice(0, start), " \t+-");
+    const after = trimStartChars(text.slice(end), " \t");
+    const escapedStart = (() => {
+      if (!before.endsWith("n") && !before.endsWith("r")) return false;
+      let slashes = 0;
+      for (let i = before.length - 2; i >= 0 && before[i] === "\\"; i -= 1) {
+        slashes += 1;
+      }
+      return slashes % 2 === 1;
+    })();
+    const startsLine =
+      escapedStart ||
+      before.length === 0 ||
+      before.endsWith("\n") ||
+      before.endsWith("\r");
+    const escapedEnd = after.startsWith("\\n") || after.startsWith("\\r");
+    const endsLine =
+      after.length === 0 ||
+      after.startsWith("\n") ||
+      after.startsWith("\r") ||
+      escapedEnd;
+    if (kind === "BEGIN" && open === null && endsLine) {
+      out += text.slice(cursor, start) + PRIVATE_KEY_MASK;
+      open = { label, escaped: escapedEnd };
+    } else if (
+      kind === "END" &&
+      open !== null &&
+      label === open.label &&
+      startsLine &&
+      open.escaped === escapedStart
+    ) {
+      cursor = end;
+      open = null;
+    } else if (kind === "END" && open === null && startsLine) {
+      out += PRIVATE_KEY_MASK;
+      cursor = end;
+    }
+  }
+  if (!out) return text;
+  if (open === null) {
+    out += text.slice(cursor);
+  }
+  return out;
+}
+
 export function redactSensitive(text: string): string {
-  let out = text;
+  let out = redactPrivateKeys(text);
   for (const { kind, re } of PATTERNS) {
     if (kind === "env-assign") {
       out = out.replace(

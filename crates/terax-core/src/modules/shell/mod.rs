@@ -1163,7 +1163,15 @@ fn attempts_recursive_root_delete(command: &str) -> bool {
         .any(|segment| {
             let tokens: Vec<_> = segment
                 .split_whitespace()
-                .map(|token| token.trim_matches(['\'', '"']).to_ascii_lowercase())
+                .map(|token| {
+                    let without_redirect = token.split(['>', '<']).next().unwrap_or_default();
+                    without_redirect
+                        .chars()
+                        .filter(|ch| !matches!(ch, '\'' | '"'))
+                        .collect::<String>()
+                        .to_ascii_lowercase()
+                })
+                .filter(|token| !token.is_empty())
                 .collect();
             let Some(command_index) = tokens.iter().position(|token| {
                 matches!(
@@ -1187,11 +1195,27 @@ fn attempts_recursive_root_delete(command: &str) -> bool {
         })
 }
 
+fn is_posix_root_delete_target(argument: &str) -> bool {
+    if !argument.starts_with('/') {
+        return false;
+    }
+    let mut stack: Vec<&str> = Vec::new();
+    for segment in argument.split('/').filter(|segment| !segment.is_empty()) {
+        match segment {
+            "." => {}
+            ".." => {
+                stack.pop();
+            }
+            other => stack.push(other),
+        }
+    }
+    stack.is_empty() || matches!(stack.as_slice(), ["*" | ".*"])
+}
+
 fn is_filesystem_or_home_root(argument: &str) -> bool {
     let target = argument.trim_end_matches('/');
-    target.is_empty()
-        || target == "/*"
-        || target == "/.*"
+    is_posix_root_delete_target(argument)
+        || target.is_empty()
         || target == "~"
         || target.starts_with("~/")
         || target == "$home"
@@ -1950,5 +1974,43 @@ mod tests {
     fn oneshot_command_uses_posix_shell() {
         let command = build_oneshot_command("echo ok", &WorkspaceEnv::Local, None).unwrap();
         assert_eq!(command.get_program(), "/bin/sh");
+    }
+
+    #[test]
+    fn root_delete_guard_blocks_globs_relative_segments_quotes_and_redirects() {
+        for command in [
+            "rm -rf /",
+            "rm -rf /*",
+            "rm -rf /*/",
+            "rm -rf //",
+            "rm -rf //*",
+            "rm -rf /.",
+            "rm -rf /..",
+            "rm -rf /./*",
+            "rm -rf \"/.\"/*",
+            "rm -rf \"/\"/*",
+            "rm -rf '/..//./'*",
+            "rm -rf '/*'",
+            "rm -rf \"/\" extra",
+            "rm -rf /*>output",
+            "rm -rf /*>>output",
+            "rm -rf /*<input",
+        ] {
+            assert!(
+                attempts_recursive_root_delete(command),
+                "expected blocked: {command}"
+            );
+        }
+        for command in [
+            "rm -rf /tmp/build",
+            "rm -rf /tmp/*",
+            "rm -rf ./dist",
+            "rm -rf ../build",
+        ] {
+            assert!(
+                !attempts_recursive_root_delete(command),
+                "expected allowed: {command}"
+            );
+        }
     }
 }

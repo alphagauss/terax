@@ -97,6 +97,15 @@ impl Host {
                 value(fs::file::fs_read_file(arg(a, "path")?, env, arg(a, "force")?).await)
             }
             "fs_canonicalize" => value(fs::file::fs_canonicalize(arg(a, "path")?, env).await),
+            "agent_read_workspace_instruction" => value(
+                fs::agent::agent_read_workspace_instruction(
+                    &self.registry,
+                    arg(a, "root")?,
+                    arg(a, "path")?,
+                    env,
+                )
+                .await,
+            ),
             "agent_file_read" => value(
                 fs::agent::agent_file_read(&self.files, &self.registry, arg(a, "request")?).await,
             ),

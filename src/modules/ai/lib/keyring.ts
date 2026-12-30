@@ -58,14 +58,10 @@ export async function setKey(provider: ProviderId, key: string): Promise<void> {
 export async function clearKey(provider: ProviderId): Promise<void> {
   const account = builtinKeyringAccount(provider);
   if (!account) return;
-  try {
-    await invoke("secrets_delete", {
-      service: KEYRING_SERVICE,
-      account,
-    });
-  } catch {
-    // already absent, fine
-  }
+  await invoke("secrets_delete", {
+    service: KEYRING_SERVICE,
+    account,
+  });
 }
 
 export async function getAllKeys(): Promise<ProviderKeys> {
@@ -135,12 +131,10 @@ export async function setProviderInstanceKey(
 export async function clearProviderInstanceKey(
   providerId: string,
 ): Promise<void> {
-  try {
-    await invoke("secrets_delete", {
-      service: KEYRING_SERVICE,
-      account: providerInstanceKeyringAccount(providerId),
-    });
-  } catch {}
+  await invoke("secrets_delete", {
+    service: KEYRING_SERVICE,
+    account: providerInstanceKeyringAccount(providerId),
+  });
 }
 
 export async function getAllProviderInstanceKeys(

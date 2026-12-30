@@ -375,6 +375,11 @@ export const native = {
     invoke<ReadResult>("fs_read_file", {
       path,
     }),
+  readWorkspaceInstruction: (root: string, path: string) =>
+    invoke<ReadResult | null>("agent_read_workspace_instruction", {
+      root,
+      path,
+    }),
   fileVersion: (path: string) =>
     invoke<{ revision: string } | null>("fs_file_version", { path }),
   canonicalize: (path: string) =>

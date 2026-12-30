@@ -56,4 +56,37 @@ describe("redactSensitive", () => {
     expect(out).not.toContain("AKIA1234567890ABCDEF");
     expect(out).not.toContain(`sk-proj-${"a".repeat(24)}`);
   });
+
+  it("redacts PEM, OpenSSH, PGP, truncated and JSON-escaped private key blocks", () => {
+    for (const label of [
+      "PRIVATE KEY",
+      "ENCRYPTED PRIVATE KEY",
+      "OPENSSH PRIVATE KEY",
+    ]) {
+      const diff = `+-----BEGIN ${label}-----\r\n+sample\r\n+-----END ${label}-----\r\n+keep`;
+      expect(redactSensitive(diff)).toBe("+<REDACTED:private-key>\r\n+keep");
+    }
+    expect(
+      redactSensitive("before\n-----BEGIN RSA PRIVATE KEY-----\nsample"),
+    ).toBe("before\n<REDACTED:private-key>");
+    expect(
+      redactSensitive(
+        '{"key":"-----BEGIN PRIVATE KEY-----\\nsample\\n-----END PRIVATE KEY-----"}',
+      ),
+    ).toBe('{"key":"<REDACTED:private-key>"}');
+    expect(
+      redactSensitive("sample\n-----END OPENSSH PRIVATE KEY-----\nready"),
+    ).toBe("<REDACTED:private-key>\nready");
+  });
+
+  it("leaves private key literals, certificates and public keys intact", () => {
+    for (const text of [
+      '+let header = "-----BEGIN PRIVATE KEY-----";\n+keep',
+      "Look for -----BEGIN PRIVATE KEY----- in the file.\nkeep",
+      "-----BEGIN CERTIFICATE-----\nsample\n-----END CERTIFICATE-----",
+      "-----BEGIN PUBLIC KEY-----\nsample\n-----END PUBLIC KEY-----",
+    ]) {
+      expect(redactSensitive(text)).toBe(text);
+    }
+  });
 });

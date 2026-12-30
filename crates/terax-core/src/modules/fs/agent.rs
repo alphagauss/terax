@@ -415,6 +415,45 @@ pub async fn agent_file_snapshot(
     Ok((name, bytes))
 }
 
+/// 读取当前工作区内的项目指令文件，强制执行授权根、软链边界与敏感路径检查。
+/// 缺失文件返回 `Ok(None)`，越界软链、敏感文件或权限错误直接返回错误。
+pub async fn agent_read_workspace_instruction(
+    registry: &WorkspaceRegistry,
+    root: String,
+    path: String,
+    workspace: Option<WorkspaceEnv>,
+) -> Result<Option<ReadResult>, String> {
+    let workspace = WorkspaceEnv::from_option(workspace);
+    let authorized = authorize_path(
+        registry,
+        &root,
+        &path,
+        &workspace,
+        AgentPermissionMode::Ask,
+        false,
+    )
+    .await?;
+    if workspace.is_ssh() {
+        if super::file::fs_file_version(authorized.actual.clone(), Some(workspace.clone()))
+            .await?
+            .is_none()
+        {
+            return Ok(None);
+        }
+    } else {
+        let target_host = resolve_path(&authorized.actual, &workspace);
+        match std::fs::symlink_metadata(&target_host) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    ensure_regular_file(&authorized.io_path, &workspace).await?;
+    let result =
+        super::file::fs_read_file(authorized.io_path, Some(workspace), Some(false)).await?;
+    Ok(Some(result))
+}
+
 /// 读取当前工作区内的普通 UTF-8 文件，并记录聊天级文件版本。
 pub async fn agent_file_read(
     state: &AgentFileState,
@@ -1148,6 +1187,7 @@ fn ensure_safe_path(path: &str) -> Result<(), String> {
         .filter(|component| !component.is_empty())
         .map(|component| {
             component
+                .trim_start_matches('\u{feff}')
                 .split(':')
                 .next()
                 .unwrap_or_default()
@@ -1164,6 +1204,7 @@ fn ensure_safe_path(path: &str) -> Result<(), String> {
         ".kube",
         ".docker",
         ".terraform.d",
+        ".terax",
     ];
     let root_index = usize::from(normalized.as_bytes().get(1) == Some(&b':'));
     let root_component = components
@@ -1258,9 +1299,13 @@ fn protected_component_sequence(components: &[String], root_index: usize) -> boo
     const CREDENTIAL_SEQUENCES: &[&[&str]] = &[
         &["library", "keychains"],
         &["library", "cookies"],
+        &["library", "application support", "app.crynta.terax"],
+        &[".local", "share", "app.crynta.terax"],
         &["appdata", "roaming", "microsoft", "credentials"],
         &["appdata", "local", "microsoft", "credentials"],
         &["appdata", "roaming", "gcloud"],
+        &["appdata", "local", "app.crynta.terax"],
+        &["appdata", "roaming", "app.crynta.terax"],
     ];
     ROOT_SEQUENCES.iter().any(|sequence| {
         components
@@ -2878,6 +2923,10 @@ mod tests {
             "/work/service-account-prod.json",
             r"C:\Users\me\AppData\Roaming\Microsoft\Credentials\item",
             "/proc/self/environ",
+            "/home/me/.terax/settings.json",
+            "/home/me/.local/share/app.crynta.terax/secrets.json",
+            r"C:\Users\me\AppData\Local\app.crynta.terax\secrets.json",
+            "/work/\u{feff}.env",
         ] {
             assert!(ensure_safe_path(path).is_err(), "accepted {path}");
         }
@@ -2891,6 +2940,80 @@ mod tests {
         assert!(ensure_safe_windows_path(r"C:\work\normal.txt:stream").is_err());
         assert!(ensure_safe_windows_path(r"C:\work\NUL.txt").is_err());
         assert!(ensure_safe_windows_path(r"C:\work\normal.txt").is_ok());
+    }
+
+    #[tokio::test]
+    async fn workspace_instruction_read_allows_normal_file_skips_missing_and_blocks_escapes() {
+        let outer = tempfile::tempdir().unwrap();
+        let workspace = outer.path().join("repo");
+        std::fs::create_dir_all(&workspace).unwrap();
+        std::fs::write(workspace.join("AGENTS.md"), "rules").unwrap();
+        std::fs::write(workspace.join(".env"), "SECRET=1").unwrap();
+        std::fs::write(outer.path().join("secret.txt"), "outside").unwrap();
+
+        let registry = WorkspaceRegistry::default();
+        registry.authorize(&workspace).unwrap();
+        let root = workspace.to_string_lossy().into_owned();
+
+        let loaded = agent_read_workspace_instruction(
+            &registry,
+            root.clone(),
+            "AGENTS.md".into(),
+            Some(WorkspaceEnv::Local),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            loaded,
+            Some(ReadResult::Text { ref content, .. }) if content == "rules"
+        ));
+
+        let missing = agent_read_workspace_instruction(
+            &registry,
+            root.clone(),
+            "MISSING.md".into(),
+            Some(WorkspaceEnv::Local),
+        )
+        .await
+        .unwrap();
+        assert!(missing.is_none());
+
+        assert!(agent_read_workspace_instruction(
+            &registry,
+            root.clone(),
+            ".env".into(),
+            Some(WorkspaceEnv::Local),
+        )
+        .await
+        .is_err());
+        assert!(agent_read_workspace_instruction(
+            &registry,
+            root.clone(),
+            "../secret.txt".into(),
+            Some(WorkspaceEnv::Local),
+        )
+        .await
+        .is_err());
+
+        // 符号链接逃逸工作区必须被拒绝（Windows 无符号链接权限时跳过此子断言）。
+        let escape_link = workspace.join("ESCAPE.md");
+        #[cfg(unix)]
+        let linked =
+            std::os::unix::fs::symlink(outer.path().join("secret.txt"), &escape_link).is_ok();
+        #[cfg(windows)]
+        let linked =
+            std::os::windows::fs::symlink_file(outer.path().join("secret.txt"), &escape_link)
+                .is_ok();
+        if linked {
+            assert!(agent_read_workspace_instruction(
+                &registry,
+                root,
+                "ESCAPE.md".into(),
+                Some(WorkspaceEnv::Local),
+            )
+            .await
+            .is_err());
+        }
     }
 
     #[test]
