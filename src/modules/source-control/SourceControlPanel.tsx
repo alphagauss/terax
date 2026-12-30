@@ -1966,8 +1966,8 @@ function CommitFeedback({
         "pointer-events-none absolute inset-x-3 top-[calc(100%-0.25rem)] z-20 flex min-w-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug shadow-lg shadow-black/15 backdrop-blur transition-[color,background-color,border-color,opacity,transform] duration-surface",
         isVisible ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0",
         isError
-          ? "border-destructive/30 bg-card/95 text-destructive"
-          : "border-border/70 bg-card/95 text-muted-foreground",
+          ? "border-destructive/35 bg-popover/95 text-destructive"
+          : "border-border/80 bg-popover/95 text-muted-foreground",
       )}
     >
       <span

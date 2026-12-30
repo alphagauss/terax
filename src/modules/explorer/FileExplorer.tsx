@@ -1768,7 +1768,7 @@ export const FileExplorer = memo(
         {dnd.dragLabel ? (
           <div
             ref={dnd.ghostRef}
-            className="pointer-events-none fixed left-0 top-0 z-50 flex items-center gap-1.5 rounded-sm border border-border/70 bg-card/95 px-2 py-1 text-[12px] text-foreground shadow-md"
+            className="pointer-events-none fixed left-0 top-0 z-50 flex items-center gap-1.5 rounded-md border border-border/80 bg-popover/95 px-2 py-1 text-[12px] text-popover-foreground shadow-md"
           >
             {dnd.dragLabel}
           </div>

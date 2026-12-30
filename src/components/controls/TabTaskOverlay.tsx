@@ -5,6 +5,7 @@
  * 超过阈值后呈现「中止」按钮，供 JSON 展开、大文件解析等场景复用。
  */
 
+import { POPOVER_SURFACE_CLASS } from "@/components/controls/surface";
 import { Button } from "@/components/controls/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -41,7 +42,9 @@ export function TabTaskOverlay({
         className,
       )}
     >
-      <div className="flex max-w-sm flex-col items-center gap-2.5 rounded-lg border border-border bg-card px-5 py-4 text-center shadow-sm">
+      <div
+        className={`flex max-w-sm flex-col items-center gap-2.5 ${POPOVER_SURFACE_CLASS} px-5 py-4 text-center`}
+      >
         <div className="flex items-center gap-2 text-xs font-medium text-foreground">
           <Spinner className="size-4" aria-label={label} />
           <span>{label}</span>

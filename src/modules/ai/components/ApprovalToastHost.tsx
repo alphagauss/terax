@@ -7,6 +7,7 @@ import {
   describeToolCall,
   formatToolSummary,
 } from "@/modules/ai/lib/toolSummary";
+import { POPOVER_SURFACE_CLASS } from "@/components/controls/surface";
 import { Hint } from "@/components/controls/tooltip";
 import { Button } from "@/components/controls/button";
 import { cn } from "@/lib/utils";
@@ -140,7 +141,7 @@ function ApprovalToast({
   };
 
   return (
-    <div className="w-[360px] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+    <div className={`w-[360px] overflow-hidden ${POPOVER_SURFACE_CLASS}`}>
       <div className="flex items-center gap-2 border-b border-border/60 px-3 py-2">
         <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" />
         <HugeiconsIcon

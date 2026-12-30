@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 import { useTranslation } from "react-i18next";
+import { POPOVER_SURFACE_CLASS } from "@/components/controls/surface";
 import { Button } from "@/components/controls/button";
 import { ContentReveal } from "@/components/controls/content-reveal";
 import { dialogCloseIconButtonClassName } from "@/components/controls/close-button";
@@ -152,7 +153,7 @@ function ErrorCard({
       <div
         data-error-surface
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-px origin-top-left rounded-lg border border-border bg-popover shadow-lg"
+        className={`pointer-events-none absolute -inset-px origin-top-left ${POPOVER_SURFACE_CLASS}`}
       />
       <div className="relative">
         <div data-error-heading className="flex items-start gap-2">

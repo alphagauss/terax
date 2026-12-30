@@ -3,6 +3,7 @@
  * 浮窗跟随鼠标释放位置，并保持在视口内，不参与选区内容捕获。
  */
 
+import { POPOVER_SURFACE_CLASS } from "@/components/controls/surface";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { fmtShortcut, MOD_KEY } from "@/lib/platform";
 import type { PresenceState } from "@/lib/usePresence";
@@ -69,7 +70,7 @@ export function SelectionAskAi({
           event.preventDefault();
           event.stopPropagation();
         }}
-        className="flex h-7 w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-md border border-border/60 bg-card/95 px-2 text-xs shadow-lg backdrop-blur-md hover:border-border hover:bg-accent"
+        className={`${POPOVER_SURFACE_CLASS} flex h-7 w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-md bg-popover/95 px-2 text-xs backdrop-blur-md hover:border-border hover:bg-interactive-hover`}
       >
         <span className="shrink-0">{t("selectionAsk")}</span>
         <KbdGroup>

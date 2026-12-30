@@ -3,6 +3,10 @@
  * 页面隐藏只暂停交互，显式关闭才卸载浮层；不创建原生窗口或持有业务任务。
  */
 import { dialogCloseIconButtonClassName } from "@/components/controls/close-button";
+import {
+  MODAL_SURFACE_CLASS,
+  POPOVER_SURFACE_CLASS,
+} from "@/components/controls/surface";
 import { Hint } from "@/components/controls/tooltip";
 import { useBoundedDrag } from "@/components/controls/use-bounded-drag";
 import { usePresence } from "@/lib/usePresence";
@@ -385,10 +389,10 @@ function OpenPageOverlay({
         data-state={open ? "open" : "closed"}
         data-motion={motionState}
         className={cn(
-          "pointer-events-auto absolute flex max-h-[calc(100%-2rem)] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lg bg-popover text-xs text-popover-foreground shadow-xl ring-1 ring-foreground/5 transition-[opacity,scale,translate] duration-100 ease-standard outline-none dark:ring-foreground/10 data-[motion=closed]:opacity-0 data-[state=closed]:pointer-events-none motion-reduce:transition-none",
+          "pointer-events-auto absolute flex max-h-[calc(100%-2rem)] max-w-[calc(100%-2rem)] flex-col overflow-hidden text-xs transition-[opacity,scale,translate] duration-100 ease-standard outline-none data-[motion=closed]:opacity-0 data-[state=closed]:pointer-events-none motion-reduce:transition-none",
           modal
-            ? "top-1/2 left-1/2 w-[28rem] -translate-x-1/2 -translate-y-1/2 scale-100 data-[motion=closed]:scale-95"
-            : "top-4 right-4 w-80 translate-y-0 data-[motion=closed]:-translate-y-2",
+            ? `${MODAL_SURFACE_CLASS} top-1/2 left-1/2 w-[28rem] -translate-x-1/2 -translate-y-1/2 scale-100 data-[motion=closed]:scale-95`
+            : `${POPOVER_SURFACE_CLASS} top-4 right-4 w-80 translate-y-0 data-[motion=closed]:-translate-y-2`,
           className,
         )}
         style={style}

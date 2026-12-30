@@ -3,6 +3,7 @@
  * 单文件导航和替换状态由调用方提供，查询输入复用共享的匹配模式控件。
  */
 
+import { POPOVER_SURFACE_CLASS } from "@/components/controls/surface";
 import { Hint } from "@/components/controls/tooltip";
 import { cn } from "@/lib/utils";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
@@ -220,7 +221,8 @@ const FindWidgetBase = forwardRef<FindWidgetHandle, FindWidgetBaseProps>(
         aria-label={t("dialogLabel")}
         onKeyDown={onKeyDown}
         className={cn(
-          "terax-find-widget min-w-0 overflow-hidden rounded-lg border border-border/80 bg-popover text-popover-foreground shadow-lg",
+          "terax-find-widget min-w-0 overflow-hidden",
+          POPOVER_SURFACE_CLASS,
           "duration-control ease-standard data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-top-1 data-[state=closed]:pointer-events-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-top-1",
           className,
         )}

@@ -352,7 +352,7 @@ const ContextChips = memo(function ContextChips({
       {chips.map((c) => (
         <span
           key={`${c.kind}:${c.id}`}
-          className="inline-flex items-center gap-1 rounded-md border border-border/50 bg-card/60 px-1.5 py-0.5 text-[10.5px] text-muted-foreground"
+          className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-surface-elevated px-1.5 py-0.5 text-[10.5px] text-muted-foreground"
         >
           {chipIcon(c)}
           <span className="font-medium text-foreground">{chipLabel(c)}</span>
@@ -700,14 +700,14 @@ const ContinueRow = memo(function ContinueRow({
 }) {
   const { t } = useTranslation("ai");
   return (
-    <div className="flex items-center gap-2 rounded-md border border-border/50 bg-card/60 px-2.5 py-1.5 text-[11px]">
+    <div className="flex items-center gap-2 rounded-lg border border-border/80 bg-surface-elevated px-2.5 py-1.5 text-[11px]">
       <span className="flex-1 text-muted-foreground">
         {t("chat.hitStepLimit")}
       </span>
       <button
         type="button"
         onClick={onContinue}
-        className="rounded-md border border-border/60 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
+        className="rounded-md border border-border/80 bg-background px-2 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:bg-interactive-hover"
       >
         {t("chat.continue")}
       </button>
@@ -1596,7 +1596,7 @@ const ReadGroup = memo(function ReadGroup({ parts }: { parts: AnyPart[] }) {
   );
 
   return (
-    <Collapsible className="group/read overflow-hidden rounded-md border border-border/50 bg-card/50">
+    <Collapsible className="group/read overflow-hidden rounded-md border border-border/70 bg-surface-elevated">
       <CollapsibleTrigger
         className={cn(
           "flex w-full items-center gap-2 px-2 py-[3px] text-left text-[12px] leading-4",

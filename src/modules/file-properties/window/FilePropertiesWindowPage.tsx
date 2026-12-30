@@ -4,6 +4,7 @@
  */
 
 import { writeClipboardText } from "@/lib/clipboard";
+import { SETTINGS_CARD_SURFACE_CLASS } from "@/components/controls/surface";
 import { Hint } from "@/components/controls/tooltip";
 import { AuxiliaryWindowLayout } from "@/auxiliary/AuxiliaryWindowLayout";
 import { useAuxiliaryOpenRequest } from "@/auxiliary/useAuxiliaryOpenRequest";
@@ -261,7 +262,14 @@ export function FilePropertiesWindowPage() {
         ) : snapshotMatchesTarget && snapshot ? (
           <div className="mx-auto flex w-full max-w-xl flex-col gap-3.5">
             <section className="flex min-w-0 items-center gap-2.5 border-b border-border/60 pb-2.5">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+              <div
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-lg border border-border/80 bg-surface-elevated",
+                  snapshot.kind === "directory"
+                    ? "text-info"
+                    : "text-muted-foreground",
+                )}
+              >
                 <HugeiconsIcon
                   icon={kindIcon(snapshot.kind)}
                   size={21}
@@ -352,7 +360,9 @@ export function FilePropertiesWindowPage() {
                   ) : null}
                 </div>
                 {scan.status === "loading" ? (
-                  <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-card/50 px-3 py-2 text-xs text-muted-foreground">
+                  <div
+                    className={`flex items-center gap-2 ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2 text-xs text-muted-foreground`}
+                  >
                     <Spinner className="size-3.5 motion-reduce:animate-none" />
                     {t("calculating")}
                   </div>

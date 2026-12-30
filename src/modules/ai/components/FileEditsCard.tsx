@@ -35,7 +35,7 @@ export function FileEditsCard({
       .getState()
       .live.openFileEdits?.({ sessionId, edits, selectedIdentity: identity });
   return (
-    <div className="not-prose mt-3 overflow-hidden rounded-md border border-border/60 bg-card text-xs">
+    <div className="not-prose mt-3 overflow-hidden rounded-lg border border-border/80 bg-surface-elevated text-xs">
       <div className="flex items-center gap-3 border-b border-border/40 px-3 py-2">
         <span className="flex-1 font-medium">
           {files.length

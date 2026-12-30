@@ -235,7 +235,7 @@ export function FileViewerPreview({
               type="button"
               size="xs"
               variant="outline"
-              className="pointer-events-auto bg-card/90 shadow-sm backdrop-blur-xs"
+              className="pointer-events-auto bg-popover/90 shadow-sm backdrop-blur-xs"
               onClick={handleOpenExternal}
             >
               <HugeiconsIcon icon={LinkSquare02Icon} size={13} />
