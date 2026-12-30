@@ -5,6 +5,12 @@
 
 import { Hint } from "@/components/controls/tooltip";
 import { Input } from "@/components/controls/input";
+import {
+  SETTINGS_CARD_SURFACE_CLASS,
+  SETTINGS_OPTION_CARD_CLASS,
+  SETTINGS_OPTION_CARD_IDLE_CLASS,
+  SETTINGS_OPTION_CARD_SELECTED_CLASS,
+} from "@/components/controls/surface";
 import { Button } from "@/components/controls/button";
 import {
   Select,
@@ -290,10 +296,11 @@ export function GeneralSection() {
               type="button"
               onClick={() => setMode(o.id)}
               className={cn(
-                "group flex h-12 items-center justify-center gap-2 rounded-lg border bg-card transition-[color,background-color,border-color,box-shadow] duration-control ease-standard focus-visible:outline-none focus-visible:ring-0",
+                "group flex h-12 items-center justify-center gap-2",
+                SETTINGS_OPTION_CARD_CLASS,
                 mode === o.id
-                  ? "border-foreground/60 ring-1 ring-foreground/20"
-                  : "border-border/60 hover:border-border",
+                  ? SETTINGS_OPTION_CARD_SELECTED_CLASS
+                  : SETTINGS_OPTION_CARD_IDLE_CLASS,
               )}
             >
               <HugeiconsIcon icon={o.icon} size={18} strokeWidth={1.5} />
@@ -336,7 +343,9 @@ export function GeneralSection() {
 
       <div className="flex flex-col gap-2">
         <SectionHeading>{t("general.zoom.label")}</SectionHeading>
-        <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
+        <div
+          className={`flex flex-col gap-3 ${SETTINGS_CARD_SURFACE_CLASS} p-3`}
+        >
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-muted-foreground">
               {t("general.zoom.uiZoomLevel")}

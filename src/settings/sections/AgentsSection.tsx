@@ -15,6 +15,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/controls/alert-dialog";
+import {
+  SETTINGS_CARD_DASHED_SURFACE_CLASS,
+  SETTINGS_CARD_SURFACE_CLASS,
+} from "@/components/controls/surface";
 import { Button } from "@/components/controls/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -220,7 +224,9 @@ export function AgentsSection() {
         </div>
 
         {snippets.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-6 text-center text-[11px] text-muted-foreground">
+          <div
+            className={`${SETTINGS_CARD_DASHED_SURFACE_CLASS} px-4 py-6 text-center text-[11px] text-muted-foreground`}
+          >
             <Trans
               i18nKey="agents.snippets.empty"
               components={{ code: <code className="font-mono" /> }}
@@ -231,7 +237,7 @@ export function AgentsSection() {
             {snippets.map((s) => (
               <li
                 key={s.id}
-                className="flex items-center gap-2 rounded-lg border border-border/60 bg-card/60 px-3 py-2"
+                className={`flex items-center gap-2 ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2`}
               >
                 <code className="rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
                   #{s.handle}
@@ -355,7 +361,9 @@ function AgentCard({
   const { t } = useTranslation();
   const Icon = AGENT_ICONS[agent.icon] ?? SparklesIcon;
   return (
-    <div className="group relative flex flex-col gap-1.5 rounded-lg border border-border/60 bg-card/60 px-3 py-2.5 transition-colors hover:border-border">
+    <div
+      className={`group relative flex flex-col gap-1.5 ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2.5 transition-colors hover:border-foreground/25`}
+    >
       <div className="flex items-start gap-2">
         <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/40">
           <HugeiconsIcon icon={Icon} size={14} strokeWidth={1.5} />
@@ -628,7 +636,9 @@ export function AgentEditorDialog({
             <span className="text-[11px] leading-4 text-muted-foreground">
               {t("agents.agentDialog.toolsDescription")}
             </span>
-            <div className="divide-y divide-border/40 rounded-lg border border-border/60 bg-card/60">
+            <div
+              className={`divide-y divide-border/50 ${SETTINGS_CARD_SURFACE_CLASS}`}
+            >
               {AGENT_TOOL_GROUPS.map((group) => (
                 <section key={group.id} className="flex flex-col">
                   <div className="px-3 py-2">
@@ -864,7 +874,7 @@ function CustomInstructionsBlock({ value }: { value: string }) {
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         placeholder={t("agents.customInstructions.placeholder")}
-        className="min-h-[100px] resize-y bg-card/60 font-sans leading-relaxed border border-border"
+        className="min-h-[100px] resize-y border border-border bg-background font-sans leading-relaxed"
       />
     </div>
   );

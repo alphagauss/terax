@@ -14,3 +14,19 @@ export const MODAL_SURFACE_CLASS =
 /** 全站列表与树节点统一选中态：柔和主色混底 + 细腻内描边，不覆盖行内语义文字色。 */
 export const LIST_SELECTION_CLASS =
   "bg-selection ring-1 ring-inset ring-selection-border";
+
+/** 设置页普通卡片与分组容器统一表面：纯中性微抬升底色 + 清晰边界。 */
+export const SETTINGS_CARD_SURFACE_CLASS =
+  "rounded-lg border border-border/80 bg-surface-elevated";
+
+/** 设置页空态虚线占位卡片统一表面。 */
+export const SETTINGS_CARD_DASHED_SURFACE_CLASS =
+  "rounded-lg border border-dashed border-border/80 bg-surface-elevated/60";
+
+/** 设置页可勾选选项卡片（如外观模式、主题卡）的通用表面与选中态。 */
+export const SETTINGS_OPTION_CARD_CLASS =
+  "rounded-lg border bg-surface-elevated transition-[color,background-color,border-color,box-shadow] duration-control ease-standard focus-visible:outline-none focus-visible:ring-0";
+export const SETTINGS_OPTION_CARD_SELECTED_CLASS =
+  "border-primary/70 bg-selection/60 ring-1 ring-inset ring-primary/30";
+export const SETTINGS_OPTION_CARD_IDLE_CLASS =
+  "border-border/80 hover:border-foreground/25";

@@ -3,6 +3,12 @@
  * 主题卡片及其操作控件使用项目控制级动效，避免与设置页其他分区出现不同节奏。
  */
 
+import {
+  SETTINGS_CARD_SURFACE_CLASS,
+  SETTINGS_OPTION_CARD_CLASS,
+  SETTINGS_OPTION_CARD_IDLE_CLASS,
+  SETTINGS_OPTION_CARD_SELECTED_CLASS,
+} from "@/components/controls/surface";
 import { Button } from "@/components/controls/button";
 import {
   Select,
@@ -225,11 +231,12 @@ export function ThemesSection() {
                   aria-pressed={selected}
                   onClick={() => setThemeId(theme.id)}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-lg border bg-surface-elevated/60 p-2.5 text-left transition-[color,background-color,border-color,box-shadow] duration-control ease-standard focus-visible:outline-none focus-visible:ring-0",
+                    "flex w-full items-center gap-3 p-2.5 text-left",
+                    SETTINGS_OPTION_CARD_CLASS,
                     isCustom && "pr-16",
                     selected
-                      ? "border-primary/70 bg-selection/60 ring-1 ring-inset ring-primary/30"
-                      : "border-border/70 hover:border-border hover:bg-surface-elevated",
+                      ? SETTINGS_OPTION_CARD_SELECTED_CLASS
+                      : SETTINGS_OPTION_CARD_IDLE_CLASS,
                   )}
                 >
                   <div
@@ -423,7 +430,9 @@ export function ThemesSection() {
           </div>
         ) : null}
         {backgroundKind === "image" && backgroundImageId ? (
-          <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
+          <div
+            className={`flex flex-col gap-3 ${SETTINGS_CARD_SURFACE_CLASS} p-3`}
+          >
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs text-muted-foreground">
                 {t("themes.background.opacity")}

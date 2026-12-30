@@ -15,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/controls/alert-dialog";
+import { SETTINGS_CARD_SURFACE_CLASS } from "@/components/controls/surface";
 import { Button } from "@/components/controls/button";
 import { Input } from "@/components/controls/input";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
@@ -139,7 +140,9 @@ export function ShortcutsSection() {
               <h3 className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                 {t(`shortcuts:group.${group}`)}
               </h3>
-              <div className="flex flex-col divide-y divide-border/40 rounded-lg border border-border/60 bg-card/40 overflow-hidden">
+              <div
+                className={`flex flex-col divide-y divide-border/50 ${SETTINGS_CARD_SURFACE_CLASS} overflow-hidden`}
+              >
                 {items.map((s) => (
                   <ShortcutRow
                     key={s.id}

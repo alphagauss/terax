@@ -5,6 +5,7 @@
 
 import { Hint } from "@/components/controls/tooltip";
 import { Badge } from "@/components/ui/badge";
+import { SETTINGS_CARD_SURFACE_CLASS } from "@/components/controls/surface";
 import { Button } from "@/components/controls/button";
 import { Input } from "@/components/controls/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -91,7 +92,9 @@ export function ProviderKeyCard({
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border/60 bg-card/60 px-3 py-2.5">
+    <div
+      className={`flex flex-col gap-2 ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2.5`}
+    >
       <div className="flex items-center gap-2">
         <ProviderIcon provider={provider.id} size={15} />
         <span className="text-[12.5px] font-medium">{provider.label}</span>

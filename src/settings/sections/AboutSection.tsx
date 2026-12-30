@@ -4,6 +4,7 @@
  */
 
 import { Button } from "@/components/controls/button";
+import { SETTINGS_CARD_SURFACE_CLASS } from "@/components/controls/surface";
 import { PageHeader } from "@/components/layout/PageHeader";
 import GithubIcon from "@hugeicons/core-free-icons/GithubIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -48,7 +49,9 @@ export function AboutSection() {
     <div className="flex flex-col gap-section">
       <PageHeader title={t("about.header.title")} description="" />
 
-      <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-card/60 p-3">
+      <div
+        className={`flex items-center gap-3 ${SETTINGS_CARD_SURFACE_CLASS} p-3`}
+      >
         <img src="/logo.png" alt="" className="size-12" draggable={false} />
         <div className="flex min-w-0 flex-col">
           <span className="text-[15px] font-semibold tracking-tight">

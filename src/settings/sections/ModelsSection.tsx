@@ -3,6 +3,10 @@
  * 负责绑定偏好与密钥状态，并在模型或 Provider 配置变化时同步关联引用。
  */
 
+import {
+  SETTINGS_CARD_DASHED_SURFACE_CLASS,
+  SETTINGS_CARD_SURFACE_CLASS,
+} from "@/components/controls/surface";
 import { Button } from "@/components/controls/button";
 import { Input } from "@/components/controls/input";
 import {
@@ -491,7 +495,9 @@ export function ModelsSection() {
         </div>
 
         {visibleProviders.length === 0 && customProviders.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border/60 bg-card/40 px-4 py-8 text-center">
+          <div
+            className={`${SETTINGS_CARD_DASHED_SURFACE_CLASS} px-4 py-8 text-center`}
+          >
             <p className="text-[12px] text-muted-foreground">
               {t("models.providers.emptyTitle")}
             </p>
@@ -638,7 +644,9 @@ function DefaultsBlock({
   return (
     <div className="flex flex-col gap-field">
       <SectionHeading>{t("models.defaults.label")}</SectionHeading>
-      <div className="flex flex-col gap-field rounded-lg border border-border/60 bg-card/60 px-3 py-2.5">
+      <div
+        className={`flex flex-col gap-field ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2.5`}
+      >
         <FieldRow label={t("models.defaults.chatModel")}>
           <ModelPicker
             model={defaultModel}
@@ -692,7 +700,9 @@ function SubagentCard({
   return (
     <div className="flex flex-col gap-field">
       <SectionHeading>{t("models.subagent.title")}</SectionHeading>
-      <div className="flex flex-col gap-field rounded-lg border border-border/60 bg-card/60 px-3 py-2.5">
+      <div
+        className={`flex flex-col gap-field ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2.5`}
+      >
         <FieldRow label={t("models.defaults.subagentConcurrency")}>
           <Select
             value={String(maxConcurrentSubagents)}
@@ -810,7 +820,9 @@ function CompactionCard({
   return (
     <div className="flex flex-col gap-field">
       <SectionHeading>{t("models.compaction.title")}</SectionHeading>
-      <div className="flex flex-col gap-field rounded-lg border border-border/60 bg-card/60 px-3 py-2.5">
+      <div
+        className={`flex flex-col gap-field ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2.5`}
+      >
         <FieldRow label={t("models.parameters.model")}>
           <ModelPicker
             model={usage.model}
@@ -921,7 +933,9 @@ function CommitMessageCard({
   return (
     <div className="flex flex-col gap-field">
       <SectionHeading>{t("models.commitMessage.title")}</SectionHeading>
-      <div className="flex flex-col gap-field rounded-lg border border-border/60 bg-card/60 px-3 py-2.5">
+      <div
+        className={`flex flex-col gap-field ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2.5`}
+      >
         <ModelRequestSettings
           model={usage.model}
           inheritedModel={defaultModel}
@@ -1026,7 +1040,9 @@ function ModelParametersCard({
   return (
     <div className="flex flex-col gap-field">
       <SectionHeading>{t("models.parameters.label")}</SectionHeading>
-      <div className="flex flex-col gap-field rounded-lg border border-border/60 bg-card/60 px-3 py-2.5">
+      <div
+        className={`flex flex-col gap-field ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2.5`}
+      >
         <FieldRow label={t("models.parameters.model")}>
           <ModelPicker
             model={selectedModel}
@@ -1155,7 +1171,9 @@ function AutocompleteCard({
   return (
     <div className="flex flex-col gap-field">
       <SectionHeading>{t("models.defaults.autocomplete")}</SectionHeading>
-      <div className="flex flex-col gap-field rounded-lg border border-border/60 bg-card/60 px-3 py-2.5">
+      <div
+        className={`flex flex-col gap-field ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2.5`}
+      >
         <FieldRow label={t("models.defaults.autocomplete")}>
           <div className="flex flex-1 justify-end">
             <Switch
@@ -1356,7 +1374,7 @@ function CustomProviderCard({
   });
 
   return (
-    <div className="flex flex-col rounded-lg border border-border/60 bg-card/60">
+    <div className={`flex flex-col ${SETTINGS_CARD_SURFACE_CLASS}`}>
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
@@ -1535,7 +1553,9 @@ function VoiceBlock() {
   useEffect(() => setGroqModelDraft(groqSttModel), [groqSttModel]);
 
   return (
-    <div className="flex flex-col gap-field rounded-lg border border-border/60 bg-card/60 px-3 py-2.5">
+    <div
+      className={`flex flex-col gap-field ${SETTINGS_CARD_SURFACE_CLASS} px-3 py-2.5`}
+    >
       <div className="flex items-center gap-2">
         <HugeiconsIcon icon={Mic01Icon} size={15} strokeWidth={1.5} />
         <span className="text-[12.5px] font-medium">

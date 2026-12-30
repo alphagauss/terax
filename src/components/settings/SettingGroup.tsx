@@ -3,6 +3,7 @@
  * 子项使用普通 JSX 组合，条件显示、保存和权限不由布局组件管理。
  */
 import type { ReactNode } from "react";
+import { SETTINGS_CARD_SURFACE_CLASS } from "@/components/controls/surface";
 import { SectionHeading } from "@/components/layout/PageHeader";
 
 /** 将相关设置放入一个容器，直接子行之间使用细分隔线。 */
@@ -23,7 +24,9 @@ export function SettingGroup({
           {actions}
         </div>
       ) : null}
-      <div className="@container rounded-lg border border-border/80 bg-surface-elevated divide-y divide-border/50 [&>*:first-child]:rounded-t-lg [&>*:last-child]:rounded-b-lg">
+      <div
+        className={`@container ${SETTINGS_CARD_SURFACE_CLASS} divide-y divide-border/50 [&>*:first-child]:rounded-t-lg [&>*:last-child]:rounded-b-lg`}
+      >
         {children}
       </div>
     </section>

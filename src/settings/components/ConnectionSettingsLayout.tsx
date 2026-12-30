@@ -3,6 +3,10 @@
  * 只统一导航、字段与操作区样式，选择、草稿、保存和运行生命周期仍由各页面管理。
  */
 
+import {
+  LIST_SELECTION_CLASS,
+  SETTINGS_CARD_SURFACE_CLASS,
+} from "@/components/controls/surface";
 import { cn } from "@/lib/utils";
 import { LayoutFlow } from "@/components/layout/LayoutFlow";
 import type { ComponentProps, ReactNode } from "react";
@@ -29,7 +33,12 @@ export function ConnectionSettingsList({
   children: ReactNode;
 }) {
   return (
-    <aside className="flex min-w-0 flex-col rounded-lg border border-border/60 bg-card/60 md:min-h-0">
+    <aside
+      className={cn(
+        SETTINGS_CARD_SURFACE_CLASS,
+        "flex min-w-0 flex-col md:min-h-0",
+      )}
+    >
       <div className="flex shrink-0 gap-2 border-b border-border/60 p-2.5">
         {toolbar}
       </div>
@@ -54,8 +63,8 @@ export function ConnectionSettingsItem({
       type="button"
       aria-current={selected ? "true" : undefined}
       className={cn(
-        "mb-1 flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors duration-control ease-standard hover:bg-accent focus-visible:outline-none focus-visible:ring-0",
-        selected && "bg-accent",
+        "mb-1 flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left text-[12px] transition-colors duration-control ease-standard hover:bg-interactive-hover focus-visible:outline-none focus-visible:ring-0",
+        selected && `${LIST_SELECTION_CLASS} hover:bg-selection-hover`,
         className,
       )}
     />
@@ -72,7 +81,8 @@ export function ConnectionSettingsDetail({
     <section
       {...props}
       className={cn(
-        "min-w-0 rounded-lg border border-border/60 bg-card/60 p-3 text-xs leading-[18px]",
+        SETTINGS_CARD_SURFACE_CLASS,
+        "min-w-0 p-3 text-xs leading-[18px]",
         props.className,
       )}
     >
