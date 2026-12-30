@@ -4,8 +4,13 @@
 # boundaries. C comes from a PSConsoleHostReadLine wrapper (PowerShell has no
 # preexec hook).
 
-if ($global:__TERAX_HOOKS_LOADED) { return }
+if (Test-Path Variable:global:__TERAX_HOOKS_LOADED) {
+    if ($global:__TERAX_HOOKS_LOADED) { return }
+}
 $global:__TERAX_HOOKS_LOADED = $true
+$global:__terax_readline_done = $false
+$global:__terax_parse_failed = $false
+$global:__terax_block_input = $false
 
 try {
     [Console]::InputEncoding  = [System.Text.UTF8Encoding]::new($false)
@@ -84,7 +89,10 @@ function global:__terax_install_readline {
                     [Console]::Write("$esc]133;E;$encoded$esc\")
                 }
                 $cmd = $line -replace '[\x00-\x1F\x7F]', ' '
-                if ($cmd.Length -gt 256) { $cmd = $cmd.Substring(0, 256) }
+                if ($cmd.Length -gt 256) {
+                    $cut = if ([char]::IsHighSurrogate($cmd[255])) { 255 } else { 256 }
+                    $cmd = $cmd.Substring(0, $cut)
+                }
                 [Console]::Write("$esc]133;C;$cmd$esc\")
             }
         } catch {}
@@ -93,10 +101,11 @@ function global:__terax_install_readline {
 }
 
 function global:prompt {
-    # 必须在任何辅助调用前捕获状态，成功的 cmdlet 不继承旧的原生退出码。
-    $succeeded = $?
-    $nativeExit = $LASTEXITCODE
-    $lec = if ($global:__terax_parse_failed) { 1 } elseif ($succeeded) { 0 } elseif ($nativeExit) { $nativeExit } else { 1 }
+    # 先捕获执行状态，成功的 cmdlet 不继承旧的原生退出码。
+    $private:succeeded = $?
+    $private:hadNativeStatus = Test-Path Variable:global:LASTEXITCODE
+    $private:nativeExit = if ($hadNativeStatus) { $global:LASTEXITCODE } else { $null }
+    $private:lec = if ($global:__terax_parse_failed) { 1 } elseif ($succeeded) { 0 } elseif ($nativeExit) { $nativeExit } else { 1 }
     $global:__terax_parse_failed = $false
     __terax_install_readline
     $esc = [char]27
@@ -127,6 +136,10 @@ function global:prompt {
         "PS $((Get-Location).Path)> "
     }
 
-    $global:LASTEXITCODE = $nativeExit
+    if ($hadNativeStatus) {
+        $global:LASTEXITCODE = $nativeExit
+    } elseif (Test-Path Variable:global:LASTEXITCODE) {
+        Remove-Variable -Name LASTEXITCODE -Scope Global
+    }
     "$oscD$oscA$osc7${original}${oscB}"
 }

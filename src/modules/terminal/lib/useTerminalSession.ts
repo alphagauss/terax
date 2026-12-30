@@ -79,6 +79,7 @@ type Callbacks = {
 };
 
 type Session = {
+  shell?: string;
   pty: PtySession | null;
   ptyOpening: boolean;
   initialCwd: string | undefined;
@@ -591,6 +592,7 @@ configureRendererPool({
     const s = sessions.get(terminalId);
     if (!s) return null;
     return {
+      shell: s.shell,
       writeToPty: (data) => {
         // Shell spawn failed (bad cwd, missing binary): Enter retries.
         if (s.spawnFailed) {
@@ -848,6 +850,7 @@ async function openPtyForSession(
 ): Promise<PtySession> {
   const startCols = s.cols > 0 ? s.cols : 80;
   const startRows = s.rows > 0 ? s.rows : 24;
+  s.shell = usePreferencesStore.getState().terminalShell || undefined;
   const pty = await openPty(
     startCols,
     startRows,
@@ -878,7 +881,7 @@ async function openPtyForSession(
     },
     cwd,
     s.blocks,
-    usePreferencesStore.getState().terminalShell || undefined,
+    s.shell,
   );
   // Only resize if the bound dims changed during the spawn: a same-size
   // ResizePseudoConsole during conhost warmup is a known ConPTY trigger for

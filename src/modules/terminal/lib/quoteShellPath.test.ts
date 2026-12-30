@@ -19,9 +19,12 @@ describe("quoteShellPath", () => {
     expect(quoteShellPath("/tmp/it's a file")).toBe(`'/tmp/it'\\''s a file'`);
   });
 
-  it("leaves a clean Windows drive path unquoted", () => {
-    expect(quoteShellPath("C:\\Users\\me\\img.png")).toBe(
+  it("leaves a clean Windows drive path unquoted on Windows and quotes backslashes on POSIX", () => {
+    expect(quoteShellPath("C:\\Users\\me\\img.png", "powershell")).toBe(
       "C:\\Users\\me\\img.png",
+    );
+    expect(quoteShellPath("C:\\Users\\me\\img.png", "posix")).toBe(
+      "'C:\\Users\\me\\img.png'",
     );
   });
 
@@ -33,5 +36,18 @@ describe("quoteShellPath", () => {
     expect(formatDroppedPaths(["/a/b.png", "/c/d.png"])).toBe(
       "/a/b.png /c/d.png ",
     );
+  });
+
+  it("quotes PowerShell special paths with single quotes so variables do not expand", () => {
+    expect(quoteShellPath("C:\\files\\$(whoami).txt", "powershell")).toBe(
+      "'C:\\files\\$(whoami).txt'",
+    );
+    expect(quoteShellPath("C:\\files\\a@b.txt", "powershell")).toBe(
+      "'C:\\files\\a@b.txt'",
+    );
+    expect(quoteShellPath("C:\\files\\a & b.txt", "cmd")).toBe(
+      '"C:\\files\\a & b.txt"',
+    );
+    expect(() => quoteShellPath("C:\\files\\%USERNAME%.txt", "cmd")).toThrow();
   });
 });

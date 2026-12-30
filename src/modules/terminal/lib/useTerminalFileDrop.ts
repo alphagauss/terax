@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { useTerminalDropStore, type TerminalDropSurface } from "./dropStore";
 import { terminalFilePaths } from "@/modules/terminal/lib/terminalClipboard";
 import { currentWorkspaceEnv } from "@/modules/workspace";
-import { pasteIntoTerminal } from "./rendererPool";
+import { pasteIntoTerminal, terminalShell } from "./rendererPool";
 
 /** 根据原生拖放位置查找对应终端，其他接收区不处理。 */
 function terminalTargetAt(
@@ -57,7 +57,7 @@ export function useTerminalFileDrop(): void {
           if (!p.paths.length) return;
           const target = terminalTargetAt(p.position.x, p.position.y);
           if (target !== null) {
-            const text = terminalFilePaths(p.paths);
+            const text = terminalFilePaths(p.paths, terminalShell(target.id));
             if (text) pasteIntoTerminal(target.id, text);
           }
         }

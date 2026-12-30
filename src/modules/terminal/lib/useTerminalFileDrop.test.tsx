@@ -33,6 +33,7 @@ vi.mock("@/modules/workspace", () => ({
 }));
 vi.mock("@/modules/terminal/lib/rendererPool", () => ({
   pasteIntoTerminal: mocks.paste,
+  terminalShell: (id: number) => (id === 7 ? "cmd.exe" : undefined),
 }));
 vi.mock("@/lib/platform", () => ({ IS_WINDOWS: false, IS_LINUX: false }));
 vi.mock("@/i18n", () => ({ default: { t: (key: string) => key } }));
@@ -86,7 +87,7 @@ it.each(["local", "wsl", "ssh"])(
         }),
       );
       if (kind === "local")
-        expect(mocks.paste).toHaveBeenCalledWith(7, "'/host/a b.png' ");
+        expect(mocks.paste).toHaveBeenCalledWith(7, '"/host/a b.png" ');
       else {
         expect(mocks.paste).not.toHaveBeenCalled();
         expect(mocks.info).toHaveBeenCalledWith(

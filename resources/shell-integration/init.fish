@@ -73,8 +73,9 @@ function __terax_install_prompt
         printf '\e]7;file://%s%s\e\\' "$__TERAX_HOST" (__terax_urlencode_path "$PWD")
         printf '\e]133;A\e\\'
         # 块模式同样调用用户提示符，保留用户名、主机名及框架样式。
-        __terax_restore_status $__terax_status
+        # functions -q 会将 $status 置 0，因此必须在确认存在后再恢复退出码。
         if functions -q __terax_user_prompt
+            __terax_restore_status $__terax_status
             __terax_user_prompt
         else
             printf '%s > ' (prompt_pwd)

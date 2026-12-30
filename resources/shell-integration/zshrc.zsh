@@ -14,7 +14,7 @@
 # Re-source guard within a single shell (e.g. user runs `source ~/.zshrc`).
 # This is NOT exported, so each nested zsh installs its own hooks — desired,
 # since every interactive shell needs its own prompt integration.
-if [[ -z "$__TERAX_HOOKS_LOADED" ]]; then
+if [[ -z "${__TERAX_HOOKS_LOADED-}" ]]; then
   __TERAX_HOOKS_LOADED=1
   autoload -Uz add-zsh-hook 2>/dev/null
   zmodload zsh/parameter 2>/dev/null
@@ -48,19 +48,19 @@ if [[ -z "$__TERAX_HOOKS_LOADED" ]]; then
     printf '\e]777;terax;tasks;%s;idle;%s\e\\' "$$" "${(j:,:)_terax_jobs}"
     printf '\e]133;D;%s\e\\' "$_terax_ret"
     # 提示符另起一行，避免无尾换行的输出与下一次输入共用网格行。
-    [[ -n "$TERAX_BLOCKS" ]] && printf '\n'
+    [[ -n "${TERAX_BLOCKS-}" ]] && printf '\n'
     printf '\e]7;file://%s%s\e\\' "${HOST}" "$(_terax_urlencode "$PWD")"
     # 块模式保留左右提示符，仅注入定位标记。
-    if [[ "$PS1" != *$'\e]133;B\e\\'* ]]; then
+    if [[ "${PS1-}" != *$'\e]133;B\e\\'* ]]; then
       # Re-inject prompt-end marker in case a framework rebuilt PS1 (p10k, starship).
-      PS1=$'%{\e]133;B\e\\%}'"$PS1"
+      PS1=$'%{\e]133;B\e\\%}'"${PS1-}"
     fi
     printf '\e]133;A\e\\'
   }
 
   _terax_preexec() {
     printf '\e]777;terax;tasks;%s;running;\e\\' "$$"
-    if [[ -n "$TERAX_BLOCKS" ]]; then
+    if [[ -n "${TERAX_BLOCKS-}" ]]; then
       printf '\e]133;E;%s\e\\' "$(_terax_urlencode "$1")"
     fi
     local cmd="${1//[[:cntrl:]]/ }"

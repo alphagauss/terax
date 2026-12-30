@@ -45,6 +45,7 @@ export type SlotAdapter = {
 };
 
 export type TerminalBridge = {
+  shell?: string;
   writeToPty(data: string): void;
   resizePty(cols: number, rows: number): void | Promise<void>;
   // Force a SIGWINCH on the underlying PTY at the given dims. Implemented
@@ -178,13 +179,18 @@ export function copyTerminalSelection(
   return true;
 }
 
+/** 使用会话启动时的 Shell，避免偏好变更影响现有终端。 */
+export function terminalShell(terminalId: number): string | undefined {
+  return adapter?.resolveTerminal(terminalId)?.shell;
+}
+
 /**
  * 从系统剪贴板粘贴到指定终端。
  *
  * 剪贴板读取完成后重新按 terminal ID 解析 slot，避免渲染器复用期间粘贴到其他终端。
  */
 export function pasteClipboardIntoTerminal(terminalId: number): void {
-  void readTerminalClipboard().then((text) => {
+  void readTerminalClipboard(terminalShell(terminalId)).then((text) => {
     if (text) pasteIntoTerminal(terminalId, text);
   });
 }

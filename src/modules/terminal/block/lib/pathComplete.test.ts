@@ -21,4 +21,16 @@ it("Windows 盘符反斜杠路径不拼接到 cwd，并整体引用空格路径"
   );
   expect(quoteCompletionPath("/tmp/a'b", false)).toBe("'/tmp/a'\\''b'");
   expect(quoteCompletionPath("/tmp/a\\b", false)).toBe("'/tmp/a\\b'");
+
+  // Windows 根相对路径绑定到当前盘符，跳过盘符相对路径和不完整 UNC 根。
+  vi.mocked(invoke).mockClear();
+  await pathCompletions("/Win", "D:/project", true);
+  expect(invoke).toHaveBeenCalledWith(
+    "fs_read_dir",
+    expect.objectContaining({ path: "D:/" }),
+  );
+  vi.mocked(invoke).mockClear();
+  expect(await pathCompletions("D:foo", "D:/project", true)).toBeNull();
+  expect(await pathCompletions("//server/", "D:/project", true)).toBeNull();
+  expect(invoke).not.toHaveBeenCalled();
 });

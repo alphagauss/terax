@@ -68,6 +68,7 @@
     "failed": "File operation failed",
     "binary": "Binary file contents cannot be copied as text.",
     "toolarge": "The file exceeds the 10 MB text copy limit.",
+    "cmdPathRejected": "Command Prompt cannot paste this path literally.",
     "remoteFileInputRejected": "In WSL and SSH windows, paste or drop files into the file explorer to upload them.",
     "clipboardReadFailed": "Unable to read clipboard files. Please try again."
   },

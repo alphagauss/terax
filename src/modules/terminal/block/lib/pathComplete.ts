@@ -15,11 +15,24 @@ function joinRel(cwd: string, rel: string): string {
   return clean ? `${base}/${clean}` : base;
 }
 
-function resolveDir(dirPart: string, cwd: string): string | null {
+const WINDOWS_ROOT = /^(?:[a-z]:|\/\/[^/]+\/[^/]+)(?=\/|$)/i;
+
+function resolveDir(
+  dirPart: string,
+  cwd: string,
+  windows: boolean,
+): string | null {
   if (dirPart.startsWith("~")) return null;
-  if (dirPart.startsWith("/") || /^[A-Za-z]:[\\/]/.test(dirPart))
-    return dirPart;
-  return joinRel(cwd, dirPart);
+  if (!dirPart) return cwd;
+  if (windows && WINDOWS_ROOT.test(dirPart)) return dirPart;
+  const base = windows ? cwd.replace(/\\/g, "/") : cwd;
+  if (!dirPart.startsWith("/")) return joinRel(base, dirPart);
+  if (!windows) return dirPart;
+  // 不完整的 UNC 共享前缀（如 //server/）暂不发起目录列举。
+  if (dirPart.startsWith("//")) return null;
+  // Windows 根相对路径（如 /Windows）绑定到当前工作目录所在盘符或 UNC 共享。
+  const root = WINDOWS_ROOT.exec(base);
+  return root ? root[0] + dirPart : null;
 }
 
 /** 完整替换路径 token，避免空格或引号被 Shell 拆成其他参数。 */
@@ -41,10 +54,12 @@ export async function pathCompletions(
     ? token.slice(1).replace(/'$/, "").replace(/''/g, "'")
     : token;
   const path = powershell ? raw.replace(/\\/g, "/") : raw;
+  // D:foo 相对目标盘符各自的工作目录，不误拼到当前 cwd。
+  if (powershell && /^[a-z]:(?!\/)/i.test(path)) return null;
   const slash = path.lastIndexOf("/");
   const dirPart = slash >= 0 ? path.slice(0, slash + 1) : "";
   const base = slash >= 0 ? path.slice(slash + 1) : path;
-  const dir = resolveDir(dirPart, cwd);
+  const dir = resolveDir(dirPart, cwd, powershell);
   if (!dir) return null;
 
   let entries: DirEntry[];

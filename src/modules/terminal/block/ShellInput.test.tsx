@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   editorSelection: false,
   submit: undefined as ((text: string) => Promise<boolean>) | undefined,
 }));
+vi.mock("@/modules/terminal/lib/rendererPool", () => ({
+  terminalShell: () => undefined,
+}));
 vi.mock("@/modules/terminal/lib/terminalClipboard", () => ({
   readTerminalClipboard: vi.fn(),
   writeTerminalClipboard: mocks.copy,

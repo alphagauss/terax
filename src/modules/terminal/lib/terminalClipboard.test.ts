@@ -71,6 +71,21 @@ describe("terminalClipboard", () => {
     });
   });
 
+  it("按当前终端引用路径，CMD 无法原样粘贴时拒绝整批文件", async () => {
+    platform("Windows");
+    files.read.mockResolvedValue(["C:/My Files/a.txt"]);
+    const { readTerminalClipboard } = await load();
+    expect(await readTerminalClipboard("cmd.exe")).toBe('"C:/My Files/a.txt" ');
+    expect(await readTerminalClipboard("pwsh.exe")).toBe(
+      "'C:/My Files/a.txt' ",
+    );
+    files.read.mockResolvedValue(["C:/ok", "C:/%temp%"]);
+    expect(await readTerminalClipboard("cmd.exe")).toBe("");
+    expect(files.info).toHaveBeenCalledWith(
+      "common:fileActions.cmdPathRejected",
+    );
+  });
+
   it("reads the native clipboard first on Linux", async () => {
     platform(LINUX);
     native.readText.mockResolvedValue("native");

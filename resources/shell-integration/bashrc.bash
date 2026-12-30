@@ -7,7 +7,7 @@
 #   skip it — a fragile DEBUG-trap alternative would clobber the user's own
 #   traps and interact badly with debuggers.
 
-if [ -z "$__TERAX_HOOKS_LOADED" ]; then
+if [ -z "${__TERAX_HOOKS_LOADED-}" ]; then
   __TERAX_HOOKS_LOADED=1
 
   [ -f /etc/profile ] && source /etc/profile
@@ -37,7 +37,7 @@ if [ -z "$__TERAX_HOOKS_LOADED" ]; then
 
   _terax_precmd() {
     local _terax_ret=$?
-    if [ -n "$__TERAX_TASK_TRACKING" ]; then
+    if [ -n "${__TERAX_TASK_TRACKING-}" ]; then
       # 只报告 Shell 作业，提示符辅助进程不属于用户后台任务。
       local _terax_jobs
       _terax_jobs=$(jobs -pr; jobs -ps)
@@ -45,15 +45,17 @@ if [ -z "$__TERAX_HOOKS_LOADED" ]; then
     fi
     printf '\e]133;D;%s\e\\' "$_terax_ret"
     # 提示符另起一行，避免无尾换行的输出与下一次输入共用网格行。
-    [ -n "$TERAX_BLOCKS" ] && printf '\n'
+    [ -n "${TERAX_BLOCKS-}" ] && printf '\n'
     printf '\e]7;file://%s%s\e\\' "${HOSTNAME:-$(uname -n 2>/dev/null)}" "$(_terax_urlencode "$PWD")"
     # 块模式也保留用户提示符，命令回显交给 Shell 原生编辑器。
     # 用户重建 PS1 后重新补充标记，不依赖只设置一次的状态位。
-    case "$PS1" in
+    case "${PS1-}" in
       *'\[\e]133;B\e\\\]'*) ;;
-      *) PS1='\[\e]133;B\e\\\]'"$PS1" ;;
+      *) PS1='\[\e]133;B\e\\\]'"${PS1-}" ;;
     esac
     printf '\e]133;A\e\\'
+    # 保留原始退出码，供后续 PROMPT_COMMAND 项（starship、direnv 等）读取。
+    return "$_terax_ret"
   }
 
   case ":${PROMPT_COMMAND:-}:" in
@@ -61,9 +63,7 @@ if [ -z "$__TERAX_HOOKS_LOADED" ]; then
     *) PROMPT_COMMAND="_terax_precmd${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
   esac
 
-  # Pre-exec marker via PS0 (bash 4.4+). PS0 is expanded just before a command
-  # runs — cleaner than a DEBUG trap, which would clobber user traps and fire
-  # on every command including inside PROMPT_COMMAND.
+  # Bash 4.4 起用 PS0 发送执行标记，无需 Readline 的不可见字符定界符。
   if [ "${BASH_VERSINFO[0]:-0}" -gt 4 ] \
      || { [ "${BASH_VERSINFO[0]:-0}" -eq 4 ] && [ "${BASH_VERSINFO[1]:-0}" -ge 4 ]; }; then
     __TERAX_TASK_TRACKING=1
@@ -72,7 +72,7 @@ if [ -z "$__TERAX_HOOKS_LOADED" ]; then
     if [ -r "/proc/$$/winpid" ]; then
       __TERAX_TASK_PID=$(<"/proc/$$/winpid")
     fi
-    PS0='\[\e]777;terax;tasks;${__TERAX_TASK_PID};running;\e\\\]\[\e]133;C\e\\\]'"${PS0:-}"
+    PS0='\e]777;terax;tasks;${__TERAX_TASK_PID};running;\e\\\e]133;C\e\\'"${PS0:-}"
   fi
 
   _terax_precmd

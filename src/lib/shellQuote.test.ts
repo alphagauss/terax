@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quoteShellArg } from "./shellQuote";
+import { quotePathArg, quoteShellArg, shellDialect } from "./shellQuote";
 
 describe("quoteShellArg (posix)", () => {
   const q = (s: string) => quoteShellArg(s, false);
@@ -44,5 +44,18 @@ describe("quoteShellArg (windows/pwsh)", () => {
 
   it("quotes an empty string", () => {
     expect(q("")).toBe("''");
+  });
+
+  it("doubles PowerShell curly quotes and classifies shell dialects", () => {
+    expect(q("a‘b’c")).toBe("'a‘‘b’’c'");
+    expect(shellDialect("C:\\Program Files\\Git\\bin\\bash.exe")).toBe("posix");
+    expect(shellDialect("C:\\Windows\\System32\\cmd.exe")).toBe("cmd");
+    expect(shellDialect("pwsh.exe")).toBe("powershell");
+    expect(shellDialect("wsl.exe")).toBeNull();
+    expect(quotePathArg("C:\\files\\a & b.txt", "cmd")).toBe(
+      '"C:\\files\\a & b.txt"',
+    );
+    expect(() => quotePathArg("C:\\files\\%USERNAME%.txt", "cmd")).toThrow();
+    expect(() => quotePathArg("C:\\files\\!name!.txt", "cmd")).toThrow();
   });
 });

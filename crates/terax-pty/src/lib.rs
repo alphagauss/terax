@@ -10,7 +10,7 @@ pub use shell_init::ShellInfo;
 
 use std::collections::HashMap;
 use std::io::Write;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
 
@@ -27,6 +27,8 @@ pub struct PtyState {
     // Starts at 1 so freshly-handed-out ids are never 0, which the frontend
     // sometimes treats as "unset". Increments monotonically; never reused.
     next_id: AtomicU32,
+    // 每次页面重载触发 pty_close_all 时递增，取消尚未完成启动的异步 pty_open。
+    generation: AtomicU64,
 }
 
 impl Default for PtyState {
@@ -35,6 +37,7 @@ impl Default for PtyState {
             sessions: Arc::new(RwLock::new(HashMap::new())),
             remote_sessions: RwLock::new(HashMap::new()),
             next_id: AtomicU32::new(1),
+            generation: AtomicU64::new(0),
         }
     }
 }
@@ -62,17 +65,20 @@ pub async fn pty_open(
 ) -> Result<u32, String> {
     let workspace = WorkspaceEnv::from_option(workspace);
     let blocks = blocks.unwrap_or(false);
+    let open_gen = state.generation.load(Ordering::Acquire);
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     if let WorkspaceEnv::Ssh { profile_id } = &workspace {
         let session = remote
             .manager
             .open_terminal(profile_id, cols, rows, cwd, blocks, on_data, on_exit)
             .await?;
-        state
-            .remote_sessions
-            .write()
-            .unwrap()
-            .insert(id, Arc::new(session));
+        let mut remote_sessions = state.remote_sessions.write().unwrap();
+        if state.generation.load(Ordering::Acquire) != open_gen {
+            drop(remote_sessions);
+            session.close();
+            return Err("pty_open cancelled by page reload".to_string());
+        }
+        remote_sessions.insert(id, Arc::new(session));
         log::info!("remote PTY opened id={id} profile={profile_id} cols={cols} rows={rows}");
         return Ok(id);
     }
@@ -94,7 +100,21 @@ pub async fn pty_open(
         log::error!("pty_open failed: {e}");
         e
     })?;
-    state.sessions.write().unwrap().insert(id, session);
+    {
+        let mut guard = state.sessions.write().unwrap();
+        if state.generation.load(Ordering::Acquire) != open_gen {
+            drop(guard);
+            if let Err(e) = session.killer.lock().unwrap().kill() {
+                log::debug!("pty_open cancel kill id={id} returned {e}");
+            }
+            thread::Builder::new()
+                .name(format!("terax-pty-drop-{id}"))
+                .spawn(move || session::drop_session(session))
+                .expect("spawn pty drop thread");
+            return Err("pty_open cancelled by page reload".to_string());
+        }
+        guard.insert(id, session);
+    }
     // The shell can exit before this insert (instant failure, `exit` in an rc
     // file); the waiter's reap then ran with the id absent. Re-check and reap
     // so the pseudoconsole isn't stranded.
@@ -344,23 +364,23 @@ fn shell_has_children(shell_pid: u32) -> Result<bool, String> {
 // A fresh webview load orphans the previous frontend's sessions in this still
 // running process; reap them on boot before any new tab spawns.
 pub fn pty_close_all(state: &PtyState) -> Result<usize, String> {
-    let remote: Vec<_> = state
-        .remote_sessions
-        .write()
-        .unwrap()
-        .drain()
-        .map(|(_, session)| session)
-        .collect();
-    let remote_count = remote.len();
+    // 持锁期间递增代际号，确保并发 pty_open 要么早于清理被统一回收，要么晚于清理被拒绝入表。
+    let (drained_local, remote) = {
+        let mut remote_sessions = state.remote_sessions.write().unwrap();
+        let mut sessions = state.sessions.write().unwrap();
+        state.generation.fetch_add(1, Ordering::AcqRel);
+        let drained_remote = remote_sessions
+            .drain()
+            .map(|(_, session)| session)
+            .collect::<Vec<_>>();
+        let drained_local = sessions.drain().collect::<Vec<_>>();
+        (drained_local, drained_remote)
+    };
+    let count = drained_local.len() + remote.len();
     for session in remote {
         session.close();
     }
-    let drained: Vec<(u32, Arc<Session>)> = {
-        let mut sessions = state.sessions.write().unwrap();
-        sessions.drain().collect()
-    };
-    let count = drained.len() + remote_count;
-    for (id, s) in drained {
+    for (id, s) in drained_local {
         if let Err(e) = s.killer.lock().unwrap().kill() {
             log::debug!("pty_close_all: kill id={id} returned {e}");
         }

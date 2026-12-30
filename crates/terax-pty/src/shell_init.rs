@@ -2,7 +2,9 @@
 //!
 //! 本模块负责选择受信任的 Shell、注入集成脚本，并保持工作目录和用户环境不变。
 
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use portable_pty::CommandBuilder;
 
@@ -150,6 +152,8 @@ fn apply_common(cmd: &mut CommandBuilder, cwd: Option<String>, blocks: bool) {
     cmd.env("TERAX_TERMINAL", "1");
     if blocks {
         cmd.env("TERAX_BLOCKS", "1");
+    } else {
+        cmd.env_remove("TERAX_BLOCKS");
     }
     for (key, value) in workspace::appimage_env_overrides() {
         match value {
@@ -178,13 +182,53 @@ fn apply_common(cmd: &mut CommandBuilder, cwd: Option<String>, blocks: bool) {
     }
 }
 
+/// 进程内串行化并按 PID 命名临时文件后原子替换，避免并发打开多终端时重命名冲突导致 Shell 集成静默失效。
+fn write_if_changed(path: &Path, content: &str) -> Result<(), String> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    if fs::read_to_string(path).is_ok_and(|existing| existing == content) {
+        return Ok(());
+    }
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(format!(".__terax_tmp__{}", std::process::id()));
+    let tmp = PathBuf::from(tmp);
+    fs::write(&tmp, content)
+        .and_then(|()| fs::rename(&tmp, path))
+        .map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("write {}: {e}", path.display())
+        })
+}
+
+#[cfg(test)]
+#[test]
+fn terminals_that_open_together_all_get_the_new_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(".zshrc");
+    for round in 0..30 {
+        let content = format!("# {round}\n").repeat(200);
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    start.wait();
+                    write_if_changed(&path, &content).unwrap();
+                    assert_eq!(fs::read_to_string(&path).unwrap(), content);
+                });
+            }
+        });
+    }
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
 #[cfg(unix)]
 mod unix {
-    use std::ffi::OsString;
     use std::fs;
     use std::path::{Path, PathBuf};
 
     use portable_pty::CommandBuilder;
+
+    use super::write_if_changed;
 
     const ZSHENV: &str = include_str!("../../../resources/shell-integration/zshenv.zsh");
     const ZPROFILE: &str = include_str!("../../../resources/shell-integration/zprofile.zsh");
@@ -301,6 +345,8 @@ mod unix {
                             if Path::new(&user_zd) != zdotdir.as_path() {
                                 cmd.env("TERAX_USER_ZDOTDIR", user_zd);
                             }
+                        } else {
+                            cmd.env_remove("TERAX_USER_ZDOTDIR");
                         }
                         cmd.env("ZDOTDIR", &zdotdir);
                     }
@@ -383,23 +429,6 @@ mod unix {
         Ok(init)
     }
 
-    fn write_if_changed(path: &Path, content: &str) -> Result<(), String> {
-        if let Ok(existing) = fs::read_to_string(path) {
-            if existing == content {
-                return Ok(());
-            }
-        }
-        // Atomic replace: a parallel shell startup must never source a half-written file.
-        let mut tmp: OsString = path.as_os_str().to_owned();
-        tmp.push(".__terax_tmp__");
-        let tmp = PathBuf::from(tmp);
-        fs::write(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-        fs::rename(&tmp, path).map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("rename {} -> {}: {e}", tmp.display(), path.display())
-        })
-    }
-
     #[cfg(test)]
     mod tests {
         use super::*;
@@ -450,12 +479,13 @@ mod unix {
 
 #[cfg(windows)]
 mod windows {
-    use std::ffi::OsString;
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     use portable_pty::CommandBuilder;
     use terax_core::modules::workspace::WorkspaceEnv;
+
+    use super::write_if_changed;
 
     const PROFILE_PS1: &str = include_str!("../../../resources/shell-integration/profile.ps1");
 
@@ -878,25 +908,10 @@ mod windows {
         None
     }
 
-    fn write_if_changed(path: &Path, content: &str) -> Result<(), String> {
-        if let Ok(existing) = fs::read_to_string(path) {
-            if existing == content {
-                return Ok(());
-            }
-        }
-        let mut tmp: OsString = path.as_os_str().to_owned();
-        tmp.push(".__terax_tmp__");
-        let tmp = PathBuf::from(tmp);
-        fs::write(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-        fs::rename(&tmp, path).map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("rename {} -> {}: {e}", tmp.display(), path.display())
-        })
-    }
-
     #[cfg(test)]
     mod tests {
         use super::*;
+        use std::path::Path;
         use tempfile::tempdir;
 
         #[test]

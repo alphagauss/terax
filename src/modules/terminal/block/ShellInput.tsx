@@ -3,6 +3,7 @@
  * 输入草稿与焦点状态按终端 ID 隔离，提交仍写入对应 PTY。
  */
 
+import { terminalShell } from "../lib/rendererPool";
 import {
   readTerminalClipboard,
   writeTerminalClipboard,
@@ -194,7 +195,7 @@ export default function ShellInput({
   );
   const pasteClipboard = async () => {
     const id = terminalIdRef.current;
-    const text = await readTerminalClipboard();
+    const text = await readTerminalClipboard(terminalShell(terminalId));
     if (id === terminalIdRef.current) insertText(text);
   };
 
