@@ -22,13 +22,27 @@ describe("parseRemoteWebUrl", () => {
     });
   });
 
-  it("recognizes GitLab and Bitbucket hosts", () => {
+  it("recognizes GitLab and Bitbucket hosts and git/ssh protocol URLs", () => {
     expect(parseRemoteWebUrl("git@gitlab.com:group/proj.git")?.host).toBe(
       "gitlab",
     );
     expect(parseRemoteWebUrl("https://bitbucket.org/team/app.git")?.host).toBe(
       "bitbucket",
     );
+    expect(parseRemoteWebUrl("git://github.com/owner/repo.git")).toEqual({
+      host: "github",
+      hostname: "github.com",
+      owner: "owner",
+      repo: "repo",
+      baseUrl: "https://github.com/owner/repo",
+    });
+    expect(parseRemoteWebUrl("ssh://git@github.com/owner/repo.git")).toEqual({
+      host: "github",
+      hostname: "github.com",
+      owner: "owner",
+      repo: "repo",
+      baseUrl: "https://github.com/owner/repo",
+    });
   });
 
   it("strips an optional .git suffix and leading slash", () => {

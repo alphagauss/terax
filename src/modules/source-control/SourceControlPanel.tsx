@@ -590,6 +590,11 @@ function SourceControlViewContainerComponent({
   );
   const refreshSourceControl = scm.refresh;
 
+  const statusError = scm.statusError?.startsWith(
+    "path is outside the authorized workspace:",
+  )
+    ? t("panel.openRepositoryRoot")
+    : scm.statusError;
   const isRefreshing = scm.panelState === "loading";
   const graphRepoRoot = scm.repo?.repoRoot ?? null;
   const graphLoading =
@@ -1077,7 +1082,7 @@ function SourceControlViewContainerComponent({
                     {scm.panelState === "error" ? (
                       <PanelCenter
                         title="Source control error"
-                        body={scm.statusError ?? "Unknown source control error"}
+                        body={statusError ?? "Unknown source control error"}
                         action={
                           <Button size="sm" onClick={() => void scm.refresh()}>
                             Retry
@@ -1086,10 +1091,10 @@ function SourceControlViewContainerComponent({
                       />
                     ) : null}
 
-                    {scm.panelState === "ready" && scm.statusError ? (
+                    {scm.panelState === "ready" && statusError ? (
                       <div className="flex shrink-0 items-center gap-1.5 px-3 py-2 text-[10.5px] text-destructive">
                         <span role="alert" className="min-w-0 flex-1 truncate">
-                          {scm.statusError}
+                          {statusError}
                         </span>
                         <Button
                           size="xs"

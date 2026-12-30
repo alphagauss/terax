@@ -104,6 +104,7 @@
   "refresh": "刷新源代码管理",
   "commitGraph": "提交图",
   "panel": {
+    "openRepositoryRoot": "Git 仓库超出了当前工作区的授权范围。请将仓库根目录作为项目文件夹打开，以使用源代码管理。",
     "loadingChanges": "正在加载变更…",
     "noRepo": "无仓库",
     "noRepoBody": "当前工作区不在 Git 仓库内。",

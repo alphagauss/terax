@@ -317,10 +317,11 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let args: Vec<OsString> = args
+    let mut args: Vec<OsString> = args
         .into_iter()
         .map(|arg| arg.as_ref().to_os_string())
         .collect();
+    harden_inspection(&mut args);
     if let WorkspaceEnv::Ssh { profile_id } = workspace {
         let mut command = String::from(
             "env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= SSH_ASKPASS= GIT_OPTIONAL_LOCKS=0 GCM_INTERACTIVE=Never LC_ALL=C git",
@@ -377,6 +378,42 @@ pub(super) fn run_git_network(
         None,
         progress,
     )
+}
+
+/// 禁用仓库内可执行的 fsmonitor 及外部 diff/textconv 转换器，避免只读检查触发任意命令执行。
+fn harden_inspection(args: &mut Vec<OsString>) {
+    let mut command = 0;
+    while command < args.len() {
+        if args[command] == "-c" || args[command] == "-C" {
+            command += 2;
+        } else if args[command].to_string_lossy().starts_with('-') {
+            command += 1;
+        } else {
+            break;
+        }
+    }
+    if command < args.len() {
+        if matches!(
+            args[command].to_str(),
+            Some("diff" | "show" | "log" | "diff-tree" | "diff-index" | "diff-files")
+        ) {
+            for flag in ["--no-textconv", "--no-ext-diff"] {
+                if !args
+                    .iter()
+                    .skip(command + 1)
+                    .take_while(|arg| *arg != "--")
+                    .any(|arg| arg == flag)
+                {
+                    args.insert(command + 1, OsString::from(flag));
+                }
+            }
+        }
+        // Git 2.23 将 "false" 视为钩子路径，空路径可跨版本禁用 core.fsmonitor。
+        args.splice(
+            command..command,
+            [OsString::from("-c"), OsString::from("core.fsmonitor=")],
+        );
+    }
 }
 
 /// WSL 每个固定批次只启动一次入口，批次内各 Git 命令沿用 SSH 的字节协议。
@@ -1045,5 +1082,45 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("unsafe WSL distro name"));
+    }
+
+    #[test]
+    fn harden_inspection_disables_fsmonitor_and_external_diff_helpers() {
+        let mut status_args: Vec<OsString> =
+            ["-c", "core.fsmonitor=false", "status", "--porcelain"]
+                .into_iter()
+                .map(OsString::from)
+                .collect();
+        super::harden_inspection(&mut status_args);
+        assert_eq!(
+            status_args,
+            [
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.fsmonitor=",
+                "status",
+                "--porcelain",
+            ]
+            .map(OsString::from)
+        );
+
+        let mut diff_args: Vec<OsString> = ["diff", "--no-textconv", "HEAD"]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        super::harden_inspection(&mut diff_args);
+        assert_eq!(
+            diff_args,
+            [
+                "-c",
+                "core.fsmonitor=",
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "HEAD"
+            ]
+            .map(OsString::from)
+        );
     }
 }

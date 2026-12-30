@@ -4,6 +4,11 @@ cd -- "$target" || exit 1
 temp_dir=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$temp_dir"' 0
 
+# 禁用仓库内可执行的 fsmonitor 钩子，防止只读批次检查执行不受信任程序。
+git_safe() {
+  git -c core.fsmonitor= "$@"
+}
+
 emit() {
   frame_name=$1
   shift
@@ -17,13 +22,13 @@ emit() {
 
 case $mode in
 snapshot)
-  emit root git rev-parse --show-toplevel
+  emit root git_safe rev-parse --show-toplevel
   [ "$last_code" = 0 ] || exit 0
-  emit status git status --porcelain=v2 --find-renames=50% --branch -z --untracked-files=all
+  emit status git_safe status --porcelain=v2 --find-renames=50% --branch -z --untracked-files=all
   [ "$last_code" = 0 ] || exit 0
   if [ "$graph" = 1 ]; then
-    emit refs git show-ref --head --dereference
-    emit symbolic git rev-parse --symbolic-full-name HEAD '@{upstream}'
+    emit refs git_safe show-ref --head --dereference
+    emit symbolic git_safe rev-parse --symbolic-full-name HEAD '@{upstream}'
   fi
   ;;
 action)
@@ -31,21 +36,21 @@ action)
     fetch) emit action git fetch --prune ;;
     pull) emit action git pull --ff-only --prune ;;
     push)
-      emit upstream git rev-parse --abbrev-ref --symbolic-full-name '@{u}'
+      emit upstream git_safe rev-parse --abbrev-ref --symbolic-full-name '@{u}'
       [ "$last_code" = 0 ] || exit 0
       emit action git push
       ;;
   esac
   ;;
 history)
-  emit remote git remote
+  emit remote git_safe remote
   remotes=$(cat -- "$temp_dir/out")
-  emit branch git symbolic-ref --quiet --short HEAD
+  emit branch git_safe symbolic-ref --quiet --short HEAD
   branch=
   if [ "$last_code" = 0 ]; then
     IFS= read -r branch <"$temp_dir/out" || :
   fi
-  emit upstream git rev-parse --symbolic-full-name '@{upstream}'
+  emit upstream git_safe rev-parse --symbolic-full-name '@{upstream}'
   # 依赖值直接从同一批次的输出读取，不额外建立远端请求。
   upstream=
   if [ "$last_code" = 0 ]; then
@@ -100,7 +105,7 @@ EOF
 "
     fi
   done <<EOF
-$(git for-each-ref --format='%(refname) %(symref)' "$@" 2>/dev/null)
+$(git_safe for-each-ref --format='%(refname) %(symref)' "$@" 2>/dev/null)
 EOF
   base=
   if [ -n "$base_primary_sym" ]; then
@@ -131,11 +136,11 @@ $candidate
   set -- HEAD
   [ -z "$upstream" ] || set -- "$@" "$upstream"
   [ -z "$base" ] || set -- "$@" "$base"
-  emit log git log --no-color --topo-order --ignore-missing --max-count="$limit" --skip="$skip" --format="$history_format" "$@" --
+  emit log git_safe log --no-color --no-ext-diff --no-textconv --topo-order --ignore-missing --max-count="$limit" --skip="$skip" --format="$history_format" "$@" --
   ;;
 statistics)
-  emit worktree git diff --numstat -z --find-renames=50% --no-ext-diff --no-textconv
-  emit index git diff --numstat -z --find-renames=50% --no-ext-diff --no-textconv --cached
+  emit worktree git_safe diff --numstat -z --find-renames=50% --no-ext-diff --no-textconv
+  emit index git_safe diff --numstat -z --find-renames=50% --no-ext-diff --no-textconv --cached
   root=$(pwd -P) || exit 1
   root=${root%/}
   for path do
@@ -146,7 +151,7 @@ statistics)
     if [ "$inside" = 0 ] || [ -L "$path" ] || [ ! -f "$path" ] || ! size=$(stat -c %s -- "$path") || [ "$size" -gt 2097152 ]; then
       emit "untracked:$path" false
     else
-      emit "untracked:$path" git diff --no-index --numstat -z --no-ext-diff --no-textconv -- /dev/null "$path"
+      emit "untracked:$path" git_safe diff --no-index --numstat -z --no-ext-diff --no-textconv -- /dev/null "$path"
     fi
   done
   ;;

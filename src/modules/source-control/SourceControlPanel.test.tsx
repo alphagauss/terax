@@ -692,6 +692,11 @@ it("根目录切换立即卸载旧 Graph，同仓库检测完成后重新加载�
     expect(graph()).not.toBe(original);
     const current = graph();
     const currentInput = container.querySelector("textarea");
+    io.snapshot.mockRejectedValueOnce(
+      "path is outside the authorized workspace: /repo",
+    );
+    await act(async () => controller.refresh());
+    expect(container.textContent).toContain("panel.openRepositoryRoot");
     io.snapshot.mockRejectedValueOnce(new Error("changes refresh failed"));
     await act(async () => controller.refresh());
     expect(graph()).toBe(current);

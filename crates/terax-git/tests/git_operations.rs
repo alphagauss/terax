@@ -1738,6 +1738,31 @@ fn remote_url_rejects_unsafe_remote_name() {
 }
 
 #[test]
+fn discovering_parent_repository_does_not_expand_workspace_access() {
+    if skip_if_no_git() {
+        return;
+    }
+    let fx = GitRepoFixture::new();
+    let child = fx.repo_path.join("frontend");
+    std::fs::create_dir(&child).unwrap();
+    let registry = WorkspaceRegistry::default();
+    let cwd = to_canon(registry.authorize(child).unwrap());
+    assert!(matches!(
+        operations::resolve_repo(&registry, &cwd, &fx.workspace),
+        Err(GitError::PathOutsideWorkspace(_))
+    ));
+    assert!(matches!(
+        operations::panel_snapshot(&registry, &cwd, &fx.workspace, true),
+        Err(GitError::PathOutsideWorkspace(_))
+    ));
+    let root = std::fs::canonicalize(&fx.repo_path).unwrap();
+    assert!(!registry.is_authorized(&root));
+    registry.authorize(root).unwrap();
+    let snapshot = operations::panel_snapshot(&registry, &cwd, &fx.workspace, true).unwrap();
+    assert_eq!(snapshot.repo.unwrap().repo_root, fx.repo_str());
+}
+
+#[test]
 fn unauthorized_path_is_rejected() {
     if skip_if_no_git() {
         return;

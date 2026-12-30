@@ -104,6 +104,7 @@
   "refresh": "Refresh source control",
   "commitGraph": "Commit Graph",
   "panel": {
+    "openRepositoryRoot": "The Git repository is outside the authorized workspace. Open the repository root as a project folder to use source control.",
     "loadingChanges": "Loading changes…",
     "noRepo": "No repository",
     "noRepoBody": "The active workspace is not inside a Git repository.",

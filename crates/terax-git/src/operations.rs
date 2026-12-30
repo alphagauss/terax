@@ -140,7 +140,7 @@ fn resolve_repo_in_authorized(
     }))
 }
 
-/// 解析并授权仓库根目录，不读取分支或 upstream。
+/// 解析仓库根目录并检查已有授权，不读取分支或 upstream。
 fn resolve_repo_root_in_authorized(
     registry: &WorkspaceRegistry,
     cwd: &ResolvedGitDirectory,
@@ -153,11 +153,7 @@ fn resolve_repo_root_in_authorized(
     else {
         return Ok(None);
     };
-    let canonical_root = canonical_dir(registry, &root_line, &cwd.workspace)?;
-    if !canonical_root.remote {
-        let _ = registry.authorize(&canonical_root.local_path);
-    }
-    Ok(Some(canonical_root))
+    authorized_repo_root(registry, &root_line, &cwd.workspace).map(Some)
 }
 
 pub fn panel_snapshot(
@@ -178,8 +174,7 @@ pub fn panel_snapshot(
     if workspace.is_wsl() {
         let snapshot = crate::batch::snapshot(&cwd.git_path, workspace, include_graph)?;
         if let Some(repo) = &snapshot.repo {
-            let root = canonical_dir(registry, &repo.repo_root, workspace)?;
-            let _ = registry.authorize(&root.local_path);
+            authorized_repo_root(registry, &repo.repo_root, workspace)?;
         }
         return Ok(snapshot);
     }

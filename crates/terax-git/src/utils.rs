@@ -178,6 +178,24 @@ fn resolve_deleted_within_repo(repo_root: &Path, joined: &Path, rel: &str) -> Re
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn wsl_mounted_repo_requires_host_root_authorization() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = display_path(dir.path());
+        let mounted = format!("/mnt/{}{}", root[..1].to_ascii_lowercase(), &root[2..]);
+        let workspace = WorkspaceEnv::Wsl {
+            distro: "Ubuntu".into(),
+        };
+        let registry = WorkspaceRegistry::default();
+        assert!(matches!(
+            authorized_repo_root(&registry, &mounted, &workspace),
+            Err(GitError::PathOutsideWorkspace(_))
+        ));
+        registry.authorize(dir.path()).unwrap();
+        assert!(authorized_repo_root(&registry, &mounted, &workspace).is_ok());
+    }
+
     #[test]
     fn split_upstream_separates_remote_and_branch() {
         assert_eq!(

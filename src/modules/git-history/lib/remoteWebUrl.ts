@@ -28,7 +28,11 @@ export function parseRemoteWebUrl(
   let pathname: string;
 
   const scpMatch = trimmed.match(/^([^@]+@)?([^:]+):(.+)$/);
-  if (scpMatch && !/^https?:\/\//i.test(trimmed) && !trimmed.startsWith("/")) {
+  if (
+    scpMatch &&
+    !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) &&
+    !trimmed.startsWith("/")
+  ) {
     hostname = scpMatch[2];
     pathname = scpMatch[3];
   } else {

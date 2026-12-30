@@ -250,11 +250,11 @@ mod tests {
                 .exit_code,
             0
         );
-        // 记录整个批次中的 Git 子命令，确保只读批次不访问 origin，联网失败也不重试。
+        // 记录整个批次中的 Git 子命令并校验只读操作禁用 core.fsmonitor，确保只读批次不访问 origin，联网失败也不重试。
         let record = |kind| {
             let _ = std::fs::remove_file(temp.path().join("calls"));
             let script = format!(
-                "git() {{ printf '%s\\n' \"$1\" >>calls; command git \"$@\"; }}; {}",
+                "git() {{ case \"$1\" in fetch|pull|push) verb=$1 ;; *) [ \"$1\" = -c ] && [ \"$2\" = core.fsmonitor= ] || return 99; verb=$3 ;; esac; printf '%s\\n' \"$verb\" >>calls; command git \"$@\"; }}; {}",
                 script(".", kind).unwrap()
             );
             let output = Command::new(&shell)
