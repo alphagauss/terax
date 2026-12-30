@@ -37,6 +37,7 @@ async function computeInputStamp() {
     "scripts/build-file-viewer.mjs",
     "src/file-viewer/viewer.ts",
     "src/modules/file-preview/fileViewerGroups.ts",
+    "src/modules/file-preview/viewerTheme.ts",
   ]) {
     hash.update(rel);
     hash.update(await readFile(join(root, rel)));
@@ -101,13 +102,44 @@ const emptyFontPlugin = {
   },
 };
 
+// 采用「深浅外壳 + 纸张白底数据区」方案：强制电子表格 Canvas 网格保持白底黑字纸张渲染，
+// 确保所有单元格填充色、自定义字色与富文本在深色主题下 100% 清晰可见，与 Word/PPT/PDF 一致。
+const patchSpreadsheetThemePlugin = {
+  name: "patch-spreadsheet-paper-canvas",
+  transform(code, id) {
+    const normalized = id.replaceAll("\\", "/");
+    if (
+      !normalized.endsWith("/renderer-spreadsheet/dist/spreadsheet/view.js")
+    ) {
+      return null;
+    }
+    const signature =
+      "export const createTableConfig = ({ hostHeight, darkMode = false,";
+    if (!code.includes(signature)) {
+      throw new Error(
+        "Failed to locate createTableConfig signature in renderer-spreadsheet/dist/spreadsheet/view.js",
+      );
+    }
+    const patched = code
+      .replace(
+        signature,
+        "export const createTableConfig = ({ hostHeight, darkMode: _ignoredDarkMode = false,",
+      )
+      .replace(
+        "    const commentsByCell = new Map(",
+        "    const darkMode = false;\n    const commentsByCell = new Map(",
+      );
+    return { code: patched, map: null };
+  },
+};
+
 await build({
   configFile: false,
   root,
   base: "./",
   publicDir: false,
   logLevel: "warn",
-  plugins: [emptyFontPlugin],
+  plugins: [emptyFontPlugin, patchSpreadsheetThemePlugin],
   worker: { format: "es" },
   build: {
     outDir,
@@ -248,6 +280,7 @@ await writeFile(
         width: 100%;
         margin: 0;
         overflow: hidden;
+        background: transparent;
       }
       #viewer::part(toolbar),
       #viewer::part(toolbar-group) {

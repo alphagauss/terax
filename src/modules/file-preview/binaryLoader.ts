@@ -3,13 +3,17 @@
  *
  * Local 与 WSL 优先通过 `asset://` 零拷贝读取，SSH 及回退路径使用 Tauri 原生二进制响应
  * `fs_read_binary_raw`，避免大文件经 JSON 数组序列化造成卡顿与内存膨胀。
+ * 默认读取上限为 50 MB；用户显式选择「仍要打开」时放宽至 200 MB 硬上限。
  */
 
 import type { WorkspaceEnv } from "@/modules/workspace";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
-/** 二进制预览读取上限，与后端 `FORCE_MAX_READ_BYTES` 对齐。 */
-const PREVIEW_BINARY_MAX_BYTES = 50 * 1024 * 1024;
+/** 二进制预览默认安全读取上限（50 MB）。 */
+export const PREVIEW_BINARY_DEFAULT_BYTES = 50 * 1024 * 1024;
+
+/** 用户点击「仍要打开」时的二进制预览硬上限（200 MB），与后端保持一致。 */
+export const PREVIEW_BINARY_FORCE_BYTES = 200 * 1024 * 1024;
 
 type FileStat = {
   size: number;
@@ -19,7 +23,7 @@ type FileStat = {
 
 export type PreviewBinaryLoadResult =
   | { kind: "ok"; buffer: ArrayBuffer; size: number }
-  | { kind: "toolarge"; size: number; limit: number }
+  | { kind: "toolarge"; size: number; limit: number; canForce: boolean }
   | { kind: "error"; message: string };
 
 /** 解析后端返回的结构化超限错误 `FILE_TOO_LARGE:<size>:<limit>`。 */
@@ -33,6 +37,19 @@ export function parseTooLargeError(
   const limit = Number(match[2]);
   if (!Number.isFinite(size) || !Number.isFinite(limit)) return null;
   return { size, limit };
+}
+
+function makeTooLarge(
+  size: number,
+  limit: number,
+): Extract<PreviewBinaryLoadResult, { kind: "toolarge" }> {
+  return {
+    kind: "toolarge",
+    size,
+    limit,
+    canForce:
+      limit < PREVIEW_BINARY_FORCE_BYTES && size <= PREVIEW_BINARY_FORCE_BYTES,
+  };
 }
 
 function toArrayBuffer(raw: unknown): ArrayBuffer {
@@ -61,13 +78,14 @@ async function readViaBinaryIpc(
   return toArrayBuffer(raw);
 }
 
-/** 读取指定文件的二进制字节，支持取消信号与大小上限保护。 */
+/** 读取指定文件的二进制字节，支持取消信号与分级大小上限保护。 */
 export async function loadPreviewBinary(
   path: string,
   workspace: WorkspaceEnv,
   signal?: AbortSignal,
-  maxBytes = PREVIEW_BINARY_MAX_BYTES,
+  maxBytes = PREVIEW_BINARY_DEFAULT_BYTES,
 ): Promise<PreviewBinaryLoadResult> {
+  const effectiveLimit = Math.min(maxBytes, PREVIEW_BINARY_FORCE_BYTES);
   try {
     if (workspace.kind !== "ssh") {
       const stat = await invoke<FileStat | null>("fs_stat", {
@@ -78,8 +96,8 @@ export async function loadPreviewBinary(
       if (signal?.aborted) {
         return { kind: "error", message: "Aborted" };
       }
-      if (stat && stat.size > maxBytes) {
-        return { kind: "toolarge", size: stat.size, limit: maxBytes };
+      if (stat && stat.size > effectiveLimit) {
+        return makeTooLarge(stat.size, effectiveLimit);
       }
 
       const hostPath =
@@ -95,12 +113,8 @@ export async function loadPreviewBinary(
         const response = await fetch(assetUrl, { signal });
         if (response.ok) {
           const buffer = await response.arrayBuffer();
-          if (buffer.byteLength > maxBytes) {
-            return {
-              kind: "toolarge",
-              size: buffer.byteLength,
-              limit: maxBytes,
-            };
+          if (buffer.byteLength > effectiveLimit) {
+            return makeTooLarge(buffer.byteLength, effectiveLimit);
           }
           return { kind: "ok", buffer, size: buffer.byteLength };
         }
@@ -113,18 +127,18 @@ export async function loadPreviewBinary(
       }
     }
 
-    const buffer = await readViaBinaryIpc(path, workspace, maxBytes);
+    const buffer = await readViaBinaryIpc(path, workspace, effectiveLimit);
     if (signal?.aborted) {
       return { kind: "error", message: "Aborted" };
     }
-    if (buffer.byteLength > maxBytes) {
-      return { kind: "toolarge", size: buffer.byteLength, limit: maxBytes };
+    if (buffer.byteLength > effectiveLimit) {
+      return makeTooLarge(buffer.byteLength, effectiveLimit);
     }
     return { kind: "ok", buffer, size: buffer.byteLength };
   } catch (error) {
     const tooLarge = parseTooLargeError(error);
     if (tooLarge) {
-      return { kind: "toolarge", ...tooLarge };
+      return makeTooLarge(tooLarge.size, tooLarge.limit);
     }
     return {
       kind: "error",

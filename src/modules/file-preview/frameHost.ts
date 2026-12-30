@@ -2,11 +2,13 @@
  * 本文件管理 `@file-viewer` 隔离 iframe 的并发解析限流、超时熔断与生命周期销毁。
  *
  * 全窗口最多同时执行两个文档解析任务，避免多标签同时加载重型 Office/PDF 时耗尽内存；
- * 预览关闭、取消或切换时直接移除 iframe，确保所属 Worker 与解析缓存立即释放。
+ * 预览关闭、中止或切换时直接移除 iframe，确保所属 Worker 与解析缓存立即释放。
  */
 
+import type { ViewerThemeTokens } from "./viewerTheme";
+
 const MAX_CONCURRENT_PARSES = 2;
-const PARSE_TIMEOUT_MS = 60_000;
+const PARSE_TIMEOUT_MS = 120_000;
 const FRAME_URL = "/file-viewer/frame.html";
 
 let activeParses = 0;
@@ -48,8 +50,8 @@ async function acquireParseSlot(signal: AbortSignal): Promise<() => void> {
 }
 
 export type MountedFileViewerFrame = {
-  /** 同步更新隔离 iframe 内的明暗主题。 */
-  setTheme: (theme: "light" | "dark") => void;
+  /** 原地同步更新隔离 iframe 内的明暗主题与 Terax 配色令牌，不触发重新解析。 */
+  setTheme: (theme: "light" | "dark", tokens: ViewerThemeTokens) => void;
   /** 销毁 iframe 并释放底层 Worker 与内存。 */
   dispose: () => void;
 };
@@ -60,6 +62,7 @@ type MountOptions = {
   buffer: ArrayBuffer;
   locale: string;
   theme: "light" | "dark";
+  tokens: ViewerThemeTokens;
   signal: AbortSignal;
 };
 
@@ -74,6 +77,7 @@ export async function mountFileViewerFrame({
   buffer,
   locale,
   theme,
+  tokens,
   signal,
 }: MountOptions): Promise<MountedFileViewerFrame> {
   const release = await acquireParseSlot(signal);
@@ -86,7 +90,7 @@ export async function mountFileViewerFrame({
       const iframe = document.createElement("iframe");
       iframe.title = `File preview - ${filename}`;
       iframe.src = FRAME_URL;
-      iframe.className = "block h-full w-full border-0";
+      iframe.className = "block h-full w-full border-0 bg-background";
       iframe.setAttribute(
         "sandbox",
         "allow-scripts allow-same-origin allow-downloads allow-modals",
@@ -108,6 +112,7 @@ export async function mountFileViewerFrame({
             buffer: copy,
             locale,
             theme,
+            tokens,
           },
           location.origin,
           [copy],
@@ -171,9 +176,13 @@ export async function mountFileViewerFrame({
     });
 
     const handle: MountedFileViewerFrame = {
-      setTheme: (nextTheme) => {
+      setTheme: (nextTheme, nextTokens) => {
         frame.contentWindow?.postMessage(
-          { type: "terax-file-viewer-theme", theme: nextTheme },
+          {
+            type: "terax-file-viewer-theme",
+            theme: nextTheme,
+            tokens: nextTokens,
+          },
           location.origin,
         );
       },

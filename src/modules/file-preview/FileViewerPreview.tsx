@@ -1,14 +1,16 @@
 /**
  * 本文件封装基于隔离 iframe 的 `@file-viewer` 富文档预览面板。
  *
- * 支持直接从工作区读取二进制文件，也支持接收双模式文本视图传入的 UTF-8 内容
- * （如 CSV/TSV/RTF）；标签隐藏或卸载时立即销毁 iframe 释放 Worker 与内存。
+ * 1. 通过统一的 `useCancellableTask` + `TabTaskOverlay` 提供加载提示与超时中止能力；
+ * 2. 主题切换（明暗/主题切换/自定义主题）仅原地同步 CSS 令牌，不触发整页重载；
+ * 3. 超出 50 MB 默认上限但在 200 MB 硬上限内时提供「仍要打开」按钮，由可中止任务兜底。
  */
 
 import { Button } from "@/components/controls/button";
+import { TabTaskOverlay } from "@/components/controls/TabTaskOverlay";
 import { Hint } from "@/components/controls/tooltip";
-import { Spinner } from "@/components/ui/spinner";
 import { reportError } from "@/lib/errors";
+import { useCancellableTask } from "@/lib/useCancellableTask";
 import { openSystemFile } from "@/modules/file-actions/actions";
 import { subscribeActiveFile } from "@/modules/filesystem";
 import { useTheme } from "@/modules/theme/ThemeProvider";
@@ -18,13 +20,19 @@ import LinkSquare02Icon from "@hugeicons/core-free-icons/LinkSquare02Icon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { loadPreviewBinary } from "./binaryLoader";
+import {
+  loadPreviewBinary,
+  PREVIEW_BINARY_DEFAULT_BYTES,
+  PREVIEW_BINARY_FORCE_BYTES,
+} from "./binaryLoader";
 import { type MountedFileViewerFrame, mountFileViewerFrame } from "./frameHost";
+import { readTeraxViewerThemeTokens } from "./viewerTheme";
 
 type Status =
   | { kind: "loading" }
   | { kind: "ready" }
-  | { kind: "toolarge"; size: number; limit: number }
+  | { kind: "cancelled" }
+  | { kind: "toolarge"; size: number; limit: number; canForce: boolean }
   | { kind: "error"; message: string };
 
 type Props = {
@@ -32,7 +40,7 @@ type Props = {
   visible: boolean;
   /** 可选文本正文覆盖；提供时直接编码为 UTF-8 预览，不再触发磁盘读取。 */
   textContent?: string;
-  /** 是否显示右上角「用系统默认应用打开」按钮（双模式中为避免与锁定开关重叠应关闭）。 */
+  /** 是否显示「用默认应用打开」按钮（双模式中为避免与锁定开关视觉冲突可关闭）。 */
   showExternalOpen?: boolean;
 };
 
@@ -50,20 +58,32 @@ export function FileViewerPreview({
   showExternalOpen = true,
 }: Props) {
   const { t, i18n } = useTranslation("filePreview");
-  const { resolvedMode } = useTheme();
+  const { resolvedMode, themeId, customThemes } = useTheme();
   const workspace = useWorkspaceEnvStore((state) => state.env);
+  const task = useCancellableTask();
+  const taskRef = useRef(task);
+  taskRef.current = task;
+
   const hostRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<MountedFileViewerFrame | null>(null);
   const themeRef = useRef(resolvedMode);
   themeRef.current = resolvedMode;
   const localeRef = useRef(i18n.language);
   localeRef.current = i18n.language;
+  const loadingLabelRef = useRef(t("loading"));
+  loadingLabelRef.current = t("loading");
 
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
+  const [forceOpen, setForceOpen] = useState(false);
 
   const filename = path.split(/[/\\]/).pop() ?? path;
   const canOpenExternally = showExternalOpen && workspace.kind === "local";
+
+  useEffect(() => {
+    void path;
+    setForceOpen(false);
+  }, [path]);
 
   const handleOpenExternal = () => {
     void openSystemFile(path).catch((error) => {
@@ -79,14 +99,23 @@ export function FileViewerPreview({
     });
   }, [path, textContent, visible, workspace]);
 
-  // 主题变化时平滑同步到已挂载的隔离 iframe，无需重新解析文档。
+  // 任何主题切换（明暗/内置/自定义主题）均等待根 CSS 变量落盘后原地同步，不触发整页重载。
   useEffect(() => {
-    frameRef.current?.setTheme(resolvedMode);
-  }, [resolvedMode]);
+    void themeId;
+    void customThemes;
+    const frameId = requestAnimationFrame(() => {
+      frameRef.current?.setTheme(
+        resolvedMode,
+        readTeraxViewerThemeTokens(resolvedMode),
+      );
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [customThemes, resolvedMode, themeId]);
 
   useEffect(() => {
     void reloadToken;
     if (!visible) {
+      taskRef.current.cancel();
       frameRef.current?.dispose();
       frameRef.current = null;
       return;
@@ -95,72 +124,107 @@ export function FileViewerPreview({
     const container = hostRef.current;
     if (!container) return;
 
-    const controller = new AbortController();
+    let disposed = false;
     setStatus({ kind: "loading" });
 
-    const run = async () => {
-      let buffer: ArrayBuffer;
-      if (textContent !== undefined) {
-        const encoded = new TextEncoder().encode(textContent);
-        buffer = encoded.buffer.slice(
-          encoded.byteOffset,
-          encoded.byteOffset + encoded.byteLength,
-        );
-      } else {
-        const loaded = await loadPreviewBinary(
-          path,
-          workspace,
-          controller.signal,
-        );
-        if (controller.signal.aborted) return;
-        if (loaded.kind === "toolarge") {
-          setStatus({
-            kind: "toolarge",
-            size: loaded.size,
-            limit: loaded.limit,
+    const maxBytes = forceOpen
+      ? PREVIEW_BINARY_FORCE_BYTES
+      : PREVIEW_BINARY_DEFAULT_BYTES;
+
+    void taskRef.current
+      .run(
+        async ({ signal, reportProgress }) => {
+          let buffer: ArrayBuffer;
+          if (textContent !== undefined) {
+            const encoded = new TextEncoder().encode(textContent);
+            buffer = encoded.buffer.slice(
+              encoded.byteOffset,
+              encoded.byteOffset + encoded.byteLength,
+            );
+          } else {
+            reportProgress(t("readingFile"));
+            const loaded = await loadPreviewBinary(
+              path,
+              workspace,
+              signal,
+              maxBytes,
+            );
+            if (signal.aborted) return { outcome: "aborted" as const };
+            if (loaded.kind === "toolarge") {
+              return { outcome: "toolarge" as const, loaded };
+            }
+            if (loaded.kind === "error") {
+              throw new Error(loaded.message);
+            }
+            buffer = loaded.buffer;
+          }
+
+          if (signal.aborted) return { outcome: "aborted" as const };
+          reportProgress(
+            t("renderingDocument", { size: formatBytes(buffer.byteLength) }),
+          );
+
+          const mounted = await mountFileViewerFrame({
+            container,
+            filename,
+            buffer,
+            locale: localeRef.current || "en",
+            theme: themeRef.current,
+            tokens: readTeraxViewerThemeTokens(themeRef.current),
+            signal,
           });
+
+          if (signal.aborted || disposed) {
+            mounted.dispose();
+            return { outcome: "aborted" as const };
+          }
+          return { outcome: "ready" as const, mounted };
+        },
+        { label: loadingLabelRef.current, cancelDelayMs: 1200 },
+      )
+      .then((result) => {
+        if (disposed) return;
+        if (result.status === "cancelled") {
+          frameRef.current?.dispose();
+          frameRef.current = null;
+          setStatus({ kind: "cancelled" });
           return;
         }
-        if (loaded.kind === "error") {
-          setStatus({ kind: "error", message: loaded.message });
+        if (result.value.outcome === "toolarge") {
+          const { size, limit, canForce } = result.value.loaded;
+          setStatus({ kind: "toolarge", size, limit, canForce });
           return;
         }
-        buffer = loaded.buffer;
-      }
-
-      if (controller.signal.aborted) return;
-
-      const mounted = await mountFileViewerFrame({
-        container,
-        filename,
-        buffer,
-        locale: localeRef.current || "en",
-        theme: themeRef.current,
-        signal: controller.signal,
+        if (result.value.outcome === "ready") {
+          frameRef.current?.dispose();
+          frameRef.current = result.value.mounted;
+          setStatus({ kind: "ready" });
+        }
+      })
+      .catch((error) => {
+        if (disposed) return;
+        setStatus({
+          kind: "error",
+          message: error instanceof Error ? error.message : String(error),
+        });
       });
-
-      if (controller.signal.aborted) {
-        mounted.dispose();
-        return;
-      }
-      frameRef.current = mounted;
-      setStatus({ kind: "ready" });
-    };
-
-    void run().catch((error) => {
-      if (controller.signal.aborted) return;
-      setStatus({
-        kind: "error",
-        message: error instanceof Error ? error.message : String(error),
-      });
-    });
 
     return () => {
-      controller.abort();
+      disposed = true;
+      taskRef.current.cancel();
       frameRef.current?.dispose();
       frameRef.current = null;
     };
-  }, [filename, path, reloadToken, textContent, visible, workspace]);
+  }, [
+    filename,
+    forceOpen,
+    path,
+    reloadToken,
+    t,
+    textContent,
+    visible,
+    workspace,
+  ]);
 
   return (
     <div className="relative h-full min-h-0 w-full overflow-hidden rounded-md bg-background">
@@ -171,7 +235,7 @@ export function FileViewerPreview({
               type="button"
               size="xs"
               variant="outline"
-              className="pointer-events-auto bg-secondary/90 shadow-sm backdrop-blur-xs"
+              className="pointer-events-auto bg-card/90 shadow-sm backdrop-blur-xs"
               onClick={handleOpenExternal}
             >
               <HugeiconsIcon icon={LinkSquare02Icon} size={13} />
@@ -181,13 +245,42 @@ export function FileViewerPreview({
         </div>
       )}
 
-      {visible && status.kind === "loading" && (
-        <div
-          role="status"
-          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background text-xs text-muted-foreground"
-        >
-          <Spinner className="size-4" aria-label={t("loading")} />
-          <span>{t("loading")}</span>
+      <TabTaskOverlay
+        visible={visible && status.kind === "loading"}
+        label={task.label || t("loading")}
+        progress={task.progress}
+        canCancel={task.canCancel}
+        onCancel={task.cancel}
+        className="bg-background backdrop-blur-none"
+      />
+
+      {status.kind === "cancelled" && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
+          <p className="text-xs text-muted-foreground">
+            {t("previewCancelled")}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setReloadToken((count) => count + 1)}
+            >
+              <HugeiconsIcon icon={ArrowReloadHorizontalIcon} size={14} />
+              {t("retry")}
+            </Button>
+            {canOpenExternally && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleOpenExternal}
+              >
+                <HugeiconsIcon icon={LinkSquare02Icon} size={14} />
+                {t("openInDefaultApp")}
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
@@ -202,18 +295,32 @@ export function FileViewerPreview({
               limit: formatBytes(status.limit),
             })}
           </div>
-          {canOpenExternally && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="mt-2"
-              onClick={handleOpenExternal}
-            >
-              <HugeiconsIcon icon={LinkSquare02Icon} size={14} />
-              {t("openInDefaultApp")}
-            </Button>
-          )}
+          <div className="mt-2 flex items-center gap-2">
+            {status.canForce && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setForceOpen(true);
+                  setReloadToken((count) => count + 1);
+                }}
+              >
+                {t("openAnyway")}
+              </Button>
+            )}
+            {canOpenExternally && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleOpenExternal}
+              >
+                <HugeiconsIcon icon={LinkSquare02Icon} size={14} />
+                {t("openInDefaultApp")}
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
@@ -250,7 +357,14 @@ export function FileViewerPreview({
         </div>
       )}
 
-      <div ref={hostRef} className="h-full min-h-0 w-full" />
+      <div
+        ref={hostRef}
+        className={
+          status.kind === "ready"
+            ? "h-full min-h-0 w-full"
+            : "pointer-events-none h-full min-h-0 w-full opacity-0"
+        }
+      />
     </div>
   );
 }

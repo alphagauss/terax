@@ -5,13 +5,17 @@
  * 锁定切换开关；仅在切换到预览态时才懒加载对应预览渲染器。
  */
 
+import { Button } from "@/components/controls/button";
 import {
   type DocumentViewMode,
   DocumentViewToggle,
   type DocumentViewToggleHandle,
 } from "@/components/controls/DocumentViewToggle";
 import { EditorView, type EditorPaneHandle } from "@/modules/editor";
-import { useDocument } from "@/modules/editor/lib/useDocument";
+import {
+  FORCE_READ_LIMIT,
+  useDocument,
+} from "@/modules/editor/lib/useDocument";
 import type { EditorTab } from "@/modules/workbench/types";
 import {
   lazy,
@@ -45,6 +49,12 @@ const FileViewerPreview = lazy(() =>
   })),
 );
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 type RenderedPaneProps = {
   path: string;
   renderer: DualModeRendererKind;
@@ -59,7 +69,7 @@ function DualModeRenderedPane({
   onLockedEditAttempt,
 }: RenderedPaneProps) {
   const { t } = useTranslation("filePreview");
-  const { doc } = useDocument({ path, active: visible });
+  const { doc, openAnyway } = useDocument({ path, active: visible });
   const filename = path.split(/[/\\]/).pop() ?? path;
   const supportsRawBytesFallback = renderer === "csv" || renderer === "rtf";
 
@@ -77,9 +87,12 @@ function DualModeRenderedPane({
       </div>
     );
   }
-  // GBK/GB18030 编码的 CSV/TSV 或含非 UTF-8 字节的 RTF 会被文本层归为 binary，
-  // 预览态直接交由 FileViewerPreview 读取原始字节以启用内置编码自动识别。
-  if (doc.status === "binary" && supportsRawBytesFallback) {
+  // GBK/GB18030 编码的 CSV/TSV 或超大 CSV/RTF，直接交由 FileViewerPreview 读取原始字节
+  // 以启用编码自动检测与 50 MB / 200 MB 分级上限控制。
+  if (
+    (doc.status === "binary" || doc.status === "toolarge") &&
+    supportsRawBytesFallback
+  ) {
     return (
       <Suspense
         fallback={
@@ -96,7 +109,34 @@ function DualModeRenderedPane({
       </Suspense>
     );
   }
-  if (doc.status === "binary" || doc.status === "toolarge") {
+  if (doc.status === "toolarge") {
+    const canForce = doc.size <= FORCE_READ_LIMIT;
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 bg-background px-6 text-center">
+        <div className="text-sm font-medium text-foreground">
+          {t("tooLargeTitle")}
+        </div>
+        <div className="text-xs text-muted-foreground">
+          {t("tooLargeDescription", {
+            size: formatBytes(doc.size),
+            limit: formatBytes(doc.limit),
+          })}
+        </div>
+        {canForce && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="mt-2"
+            onClick={openAnyway}
+          >
+            {t("openAnyway")}
+          </Button>
+        )}
+      </div>
+    );
+  }
+  if (doc.status === "binary") {
     return (
       <div className="flex h-full items-center justify-center bg-background px-6 text-center text-xs text-muted-foreground">
         {t("cannotRenderText")}

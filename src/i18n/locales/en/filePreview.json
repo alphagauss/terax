@@ -1,6 +1,11 @@
 {
   "loading": "Loading preview…",
+  "readingFile": "Reading file…",
+  "renderingDocument": "Rendering document ({{size}})…",
   "retry": "Retry",
+  "cancelOperation": "Cancel",
+  "openAnyway": "Open anyway",
+  "previewCancelled": "Preview cancelled.",
   "openInDefaultApp": "Open in default app",
   "openExternalFailed": "Could not open file in default app",
   "tooLargeTitle": "File is too large to preview",
@@ -20,6 +25,11 @@
   },
   "json": {
     "title": "JSON Tree",
+    "visibleRows": "{{count}} rows",
+    "loadingTree": "Building JSON tree…",
+    "updatingTree": "Updating JSON tree…",
+    "expandingAll": "Expanding all nodes…",
+    "processingRows": "Processed {{count}} rows…",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",
     "expandNode": "Expand node",

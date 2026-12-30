@@ -17,6 +17,8 @@ use crate::modules::workspace::{resolve_path, WorkspaceEnv};
 pub(super) const MAX_READ_BYTES: u64 = 10 * 1024 * 1024; // 10 MB
 /// 显式强制打开的上限，与前端 `FORCE_READ_LIMIT` 保持一致。
 pub(super) const FORCE_MAX_READ_BYTES: u64 = 50 * 1024 * 1024;
+/// 二进制预览「仍要打开」的硬上限，防止单次 IPC 分配失控内存。
+pub(super) const PREVIEW_FORCE_MAX_READ_BYTES: u64 = 200 * 1024 * 1024;
 const BINARY_SNIFF_BYTES: usize = 8 * 1024;
 
 /// 在指定根内逐级创建真实目录；相对路径不能通过链接、设备名或父路径改变归属。
@@ -367,7 +369,7 @@ pub async fn fs_read_file(
 
 /// 按上限读取二进制文件，支持 Local、WSL 与 SSH 工作区。
 ///
-/// 上限会钳制到 `FORCE_MAX_READ_BYTES` 内；本地读取在阻塞线程池执行，避免阻塞异步运行时。
+/// 上限会钳制到 `PREVIEW_FORCE_MAX_READ_BYTES` 内；本地读取在阻塞线程池执行，避免阻塞异步运行时。
 pub async fn fs_read_binary_bounded(
     path: String,
     workspace: Option<WorkspaceEnv>,
@@ -375,7 +377,7 @@ pub async fn fs_read_binary_bounded(
 ) -> Result<BinaryReadResult, String> {
     let limit = max_bytes
         .unwrap_or(MAX_READ_BYTES)
-        .clamp(1, FORCE_MAX_READ_BYTES);
+        .clamp(1, PREVIEW_FORCE_MAX_READ_BYTES);
     let workspace = WorkspaceEnv::from_option(workspace);
     if let Some(profile_id) = workspace.ssh_profile_id() {
         #[cfg(not(feature = "workspace-runtime"))]

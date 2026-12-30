@@ -66,7 +66,7 @@ export function MermaidPreview({ content, onLockedEditAttempt }: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex items-center gap-1 border-b border-border/60 px-4 py-2 pr-24">
+      <div className="flex items-center gap-1 border-b border-border bg-card/60 px-4 py-2 pr-24">
         <ZoomControls scale={scale} onScaleChange={setScale} />
       </div>
 

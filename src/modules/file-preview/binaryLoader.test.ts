@@ -1,9 +1,13 @@
 /**
- * 本文件测试跨工作区预览二进制读取与上限拦截行为。
+ * 本文件测试跨工作区预览二进制读取、分级上限拦截与「仍要打开」能力判断。
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPreviewBinary, parseTooLargeError } from "./binaryLoader";
+import {
+  loadPreviewBinary,
+  parseTooLargeError,
+  PREVIEW_BINARY_FORCE_BYTES,
+} from "./binaryLoader";
 
 const tauri = vi.hoisted(() => ({
   convertFileSrc: vi.fn((path: string) => `asset://${path}`),
@@ -30,24 +34,47 @@ describe("binaryLoader", () => {
     expect(parseTooLargeError("permission denied")).toBeNull();
   });
 
-  it("rejects oversized local files before fetching bytes", async () => {
-    tauri.invoke.mockResolvedValue({
-      size: 1024,
+  it("rejects oversized local files before fetching and marks canForce up to 200 MB", async () => {
+    tauri.invoke.mockResolvedValueOnce({
+      size: 80 * 1024 * 1024,
       mtime: 1,
       kind: "file",
     });
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
 
-    const result = await loadPreviewBinary(
-      "/tmp/huge.pdf",
+    const forceable = await loadPreviewBinary(
+      "/tmp/large.pdf",
       { kind: "local" },
       undefined,
-      512,
+      50 * 1024 * 1024,
     );
 
-    expect(result).toEqual({ kind: "toolarge", size: 1024, limit: 512 });
+    expect(forceable).toEqual({
+      kind: "toolarge",
+      size: 80 * 1024 * 1024,
+      limit: 50 * 1024 * 1024,
+      canForce: true,
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
+
+    tauri.invoke.mockResolvedValueOnce({
+      size: PREVIEW_BINARY_FORCE_BYTES + 1,
+      mtime: 1,
+      kind: "file",
+    });
+    const beyondHardLimit = await loadPreviewBinary(
+      "/tmp/extreme.pdf",
+      { kind: "local" },
+      undefined,
+      PREVIEW_BINARY_FORCE_BYTES,
+    );
+    expect(beyondHardLimit).toEqual({
+      kind: "toolarge",
+      size: PREVIEW_BINARY_FORCE_BYTES + 1,
+      limit: PREVIEW_BINARY_FORCE_BYTES,
+      canForce: false,
+    });
   });
 
   it("loads local binary via asset protocol when available", async () => {
@@ -94,6 +121,11 @@ describe("binaryLoader", () => {
       undefined,
       1024,
     );
-    expect(tooLarge).toEqual({ kind: "toolarge", size: 2048, limit: 1024 });
+    expect(tooLarge).toEqual({
+      kind: "toolarge",
+      size: 2048,
+      limit: 1024,
+      canForce: true,
+    });
   });
 });
