@@ -2,7 +2,7 @@
 
 - 上游：`https://github.com/crynta/terax-ai.git`，分支 `upstream/main`。
 - 初始基线：`78a0b3dd79554ad4af89e61d97004f3475cd9953`。
-- 最近已审查边界：`f675a71`，2026-08-21，分支 `chore/upstream-merge-review-2026-08-21`。此前过程见 Git 历史。
+- 最近已审查边界：`907e9c48`，2026-12-30，分支 `chore/upstream-merge-review-2026-12-30`。此前过程见 Git 历史。
 
 ## 同步规则
 
@@ -19,4 +19,9 @@
 - 不恢复标签语言菜单及编辑器手动语言覆盖链路。
 - 不移植通知声音、固定编辑器换行列和关闭运行进程确认偏好。
 - 上游编码 Agent 启动器、CLI 控制平面、成套 UI/主题改造与 SignPath 署名暂缓，不覆盖下游现有实现。
+- 上游 libghostty WebGPU/WASM 终端迁移、Solid 2 与 Rust 状态层（`terax-state`/`terax-ai`/`terax-vt`）迁移、Terax 1.0 Review/Worktree/Tasks/Workspace Cards 重构以及全套 `assetProtocol` 短期授权替换不移植（已先采用 CSP `frame-ancestors 'none'` 与预览保留主机拦截作为轻量替代）。
+- 保留原子无覆盖提交，不采用先检查再覆盖式重命名的兼容方案。Git 发现父仓库时沿用已有授权范围。
+- 暂缓全局动画节流、失焦暂停、macOS 缩放尺寸量化和聊天历史离屏渲染，待有本项目性能数据后再评估。保留原有后台媒体播放、中键释放关闭标签和拖动阈值。
+- 保留原有主题导入、语言支持、快捷键及 Tauri 默认特性。Shell 集成不覆盖第三方提示符函数，不额外解析命令来推断原生程序身份。
+- 保留依赖安全更新，不强制覆盖 Lezer 高亮库或跨主版本替换语言服务器使用的 marked。
 - macOS 韩文 IME 等待实际需求，批量关闭标签需按 Workbench 设计，Markdown 宽度作为独立需求评估。
