@@ -38,6 +38,17 @@ pub async fn fs_read_binary(
     service::fs_read_binary(path, workspace).await
 }
 
+/// 以原始二进制 IPC 响应读取文件字节，避免大文件经 JSON 数组序列化膨胀。
+#[tauri::command]
+pub async fn fs_read_binary_raw(
+    path: String,
+    workspace: Option<WorkspaceEnv>,
+    max_bytes: Option<u64>,
+) -> Result<tauri::ipc::Response, String> {
+    let result = service::fs_read_binary_bounded(path, workspace, max_bytes).await?;
+    Ok(tauri::ipc::Response::new(result.bytes))
+}
+
 /// 在数据源端计算当前文件版本，不传输文件正文。
 #[tauri::command]
 pub async fn fs_file_version(

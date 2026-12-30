@@ -1,0 +1,38 @@
+{
+  "loading": "正在加载预览…",
+  "retry": "重试",
+  "openInDefaultApp": "用默认应用打开",
+  "openExternalFailed": "无法使用默认应用打开文件",
+  "tooLargeTitle": "文件过大，无法预览",
+  "tooLargeDescription": "当前大小 {{size}}，超过 {{limit}} 的预览上限。",
+  "previewFailed": "文件预览失败：{{message}}",
+  "cannotRenderText": "当前文件无法在预览模式下渲染，请切换到源码视图查看。",
+  "switchToSourceHint": "请切换到源码视图检查或修复文件内容。",
+  "saveToPreview": "保存后预览",
+  "zoomIn": "放大",
+  "zoomOut": "缩小",
+  "resetZoom": "重置缩放",
+  "toggle": {
+    "lockedLabel": "预览模式；切换到源码编辑",
+    "editingLabel": "正在编辑源码；切换到预览模式",
+    "lockedTitle": "只读预览。点击切换到源码编辑。",
+    "editingTitle": "正在编辑源码。点击切换到预览视图。"
+  },
+  "json": {
+    "title": "JSON 树视图",
+    "expandAll": "全部展开",
+    "collapseAll": "全部折叠",
+    "expandNode": "展开节点",
+    "collapseNode": "折叠节点",
+    "copyValue": "复制值",
+    "arraySummary": "{{count}} 项",
+    "objectSummary": "{{count}} 个键",
+    "invalidTitle": "JSON 语法无效"
+  },
+  "svg": {
+    "invalid": "无法渲染 SVG 图像。"
+  },
+  "mermaid": {
+    "invalidTitle": "无法渲染 Mermaid 图表"
+  }
+}

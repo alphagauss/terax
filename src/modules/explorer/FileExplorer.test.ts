@@ -834,7 +834,7 @@ describe("file opening render path", () => {
 
   it("routes editable and Markdown files through isolated views", () => {
     expect(viewRegistrySource).toContain('tab.kind === "editor"');
-    expect(viewRegistrySource).toContain("<EditorView");
+    expect(viewRegistrySource).toContain("<FileTabView");
     expect(viewRegistrySource).toContain('tab.kind === "markdown"');
     expect(viewRegistrySource).toContain("<MarkdownView");
   });

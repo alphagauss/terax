@@ -50,6 +50,7 @@ async function runParallel(commands) {
 
 const args = process.argv.slice(2);
 if (args.length === 0) {
+  run(process.execPath, [join(root, "scripts/build-file-viewer.mjs")]);
   await runParallel([
     [process.execPath, [require.resolve("typescript/bin/tsc")]],
     [

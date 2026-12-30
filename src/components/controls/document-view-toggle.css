@@ -1,23 +1,23 @@
 /**
- * Markdown 锁定开关的完整视觉与反馈动画。
- * 尺寸、光带轨迹和时序与上游控件保持一致，颜色映射到 Terax 语义令牌。
+ * 文档源码与预览切换开关的视觉与扫光反馈样式。
+ * 尺寸、定位、光带轨迹与 Markdown 原控件完全一致，供 Markdown 与其他双模式文本视图复用。
  */
 
-.markdown-view-toggle {
-  --markdown-toggle-accent: var(--primary);
-  --markdown-toggle-accent-foreground: var(--primary-foreground);
-  --markdown-toggle-background: var(--secondary);
-  --markdown-toggle-background-hover: var(--interactive-hover);
-  --markdown-toggle-foreground: var(--secondary-foreground);
-  --markdown-toggle-border: var(--border);
-  --markdown-toggle-border-hover: color-mix(
+.document-view-toggle {
+  --document-toggle-accent: var(--primary);
+  --document-toggle-accent-foreground: var(--primary-foreground);
+  --document-toggle-background: var(--secondary);
+  --document-toggle-background-hover: var(--interactive-hover);
+  --document-toggle-foreground: var(--secondary-foreground);
+  --document-toggle-border: var(--border);
+  --document-toggle-border-hover: color-mix(
     in oklab,
     var(--border),
     var(--foreground) 28%
   );
-  --markdown-toggle-shine-edge: rgba(255, 255, 255, 0.16);
-  --markdown-toggle-shine: #ffffff;
-  --markdown-toggle-shine-glow: rgba(255, 255, 255, 0.58);
+  --document-toggle-shine-edge: rgba(255, 255, 255, 0.16);
+  --document-toggle-shine: #ffffff;
+  --document-toggle-shine-glow: rgba(255, 255, 255, 0.58);
 
   position: absolute;
   z-index: 20;
@@ -35,10 +35,10 @@
   overflow: hidden;
   direction: ltr;
   appearance: none;
-  border: 1px solid var(--markdown-toggle-border);
+  border: 1px solid var(--document-toggle-border);
   border-radius: 999px;
-  background: var(--markdown-toggle-background);
-  color: var(--markdown-toggle-foreground);
+  background: var(--document-toggle-background);
+  color: var(--document-toggle-foreground);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -51,7 +51,7 @@
     box-shadow 0.12s ease;
 }
 
-.markdown-view-toggle::after {
+.document-view-toggle::after {
   content: "";
   position: absolute;
   z-index: 2;
@@ -62,23 +62,23 @@
   background: linear-gradient(
     90deg,
     transparent,
-    var(--markdown-toggle-shine-edge) 24%,
-    var(--markdown-toggle-shine) 50%,
-    var(--markdown-toggle-shine-edge) 76%,
+    var(--document-toggle-shine-edge) 24%,
+    var(--document-toggle-shine) 50%,
+    var(--document-toggle-shine-edge) 76%,
     transparent
   );
-  box-shadow: 0 0 8px 2px var(--markdown-toggle-shine-glow);
+  box-shadow: 0 0 8px 2px var(--document-toggle-shine-glow);
   opacity: 0;
   pointer-events: none;
   transform: skewX(-20deg);
 }
 
-.markdown-view-toggle.shine::after {
-  animation: markdown-view-toggle-shine 2s linear;
+.document-view-toggle.shine::after {
+  animation: document-view-toggle-shine 2s linear;
   will-change: transform, opacity;
 }
 
-@keyframes markdown-view-toggle-shine {
+@keyframes document-view-toggle-shine {
   0% {
     opacity: 0;
     transform: translateX(0) skewX(-20deg);
@@ -95,32 +95,32 @@
   }
 }
 
-.markdown-view-toggle:hover {
-  border-color: var(--markdown-toggle-border-hover);
-  background: var(--markdown-toggle-background-hover);
+.document-view-toggle:hover {
+  border-color: var(--document-toggle-border-hover);
+  background: var(--document-toggle-background-hover);
   box-shadow:
     0 2px 4px rgba(0, 0, 0, 0.12),
     0 6px 16px rgba(0, 0, 0, 0.1);
 }
 
-.markdown-view-toggle:focus-visible {
+.document-view-toggle:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-.markdown-view-toggle:disabled {
+.document-view-toggle:disabled {
   cursor: not-allowed;
   opacity: 0.4;
 }
 
-.markdown-view-toggle-indicator {
+.document-view-toggle-indicator {
   position: absolute;
   top: 50%;
   left: 3px;
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--markdown-toggle-accent);
+  background: var(--document-toggle-accent);
   box-shadow: 0 0 3px rgba(0, 0, 0, 0.25);
   transform: translate(26px, -50%);
   transition:
@@ -128,13 +128,13 @@
     transform 0.16s ease;
 }
 
-.markdown-view-toggle-icon {
+.document-view-toggle-icon {
   position: relative;
   z-index: 1;
   display: block;
   width: 16px;
   height: 16px;
-  color: var(--markdown-toggle-foreground);
+  color: var(--document-toggle-foreground);
   opacity: 0.62;
   pointer-events: none;
   transition:
@@ -142,28 +142,28 @@
     opacity 0.12s ease;
 }
 
-.markdown-view-toggle:not([data-locked]) .markdown-view-toggle-icon-editing,
-.markdown-view-toggle[data-locked] .markdown-view-toggle-icon-locked {
-  color: var(--markdown-toggle-accent-foreground);
+.document-view-toggle:not([data-locked]) .document-view-toggle-icon-editing,
+.document-view-toggle[data-locked] .document-view-toggle-icon-locked {
+  color: var(--document-toggle-accent-foreground);
   opacity: 1;
 }
 
-.markdown-view-toggle[data-locked] .markdown-view-toggle-indicator {
+.document-view-toggle[data-locked] .document-view-toggle-indicator {
   transform: translate(0, -50%);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .markdown-view-toggle,
-  .markdown-view-toggle-indicator,
-  .markdown-view-toggle-icon,
-  .markdown-view-toggle.shine::after {
+  .document-view-toggle,
+  .document-view-toggle-indicator,
+  .document-view-toggle-icon,
+  .document-view-toggle.shine::after {
     animation: none;
     transition: none;
   }
 }
 
 @media (forced-colors: active) {
-  .markdown-view-toggle {
+  .document-view-toggle {
     forced-color-adjust: none;
     border-color: ButtonText;
     background: ButtonFace;
@@ -171,32 +171,32 @@
     box-shadow: none;
   }
 
-  .markdown-view-toggle::after {
+  .document-view-toggle::after {
     display: none;
   }
 
-  .markdown-view-toggle:hover {
+  .document-view-toggle:hover {
     border-color: Highlight;
     background: ButtonFace;
     box-shadow: none;
   }
 
-  .markdown-view-toggle:focus-visible {
+  .document-view-toggle:focus-visible {
     outline-color: Highlight;
   }
 
-  .markdown-view-toggle-indicator {
+  .document-view-toggle-indicator {
     background: Highlight;
     box-shadow: none;
   }
 
-  .markdown-view-toggle-icon {
+  .document-view-toggle-icon {
     color: ButtonText;
     opacity: 1;
   }
 
-  .markdown-view-toggle:not([data-locked]) .markdown-view-toggle-icon-editing,
-  .markdown-view-toggle[data-locked] .markdown-view-toggle-icon-locked {
+  .document-view-toggle:not([data-locked]) .document-view-toggle-icon-editing,
+  .document-view-toggle[data-locked] .document-view-toggle-icon-locked {
     color: HighlightText;
   }
 }

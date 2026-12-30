@@ -3,6 +3,7 @@
   "entry": [
     "src/main.tsx",
     "src/settings/main.tsx",
+    "src/file-viewer/viewer.ts",
     "scripts/*.mjs",
     "vite.config.ts",
     "src/styles/globals.css"

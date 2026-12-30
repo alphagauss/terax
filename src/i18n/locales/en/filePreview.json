@@ -1,0 +1,38 @@
+{
+  "loading": "Loading preview…",
+  "retry": "Retry",
+  "openInDefaultApp": "Open in default app",
+  "openExternalFailed": "Could not open file in default app",
+  "tooLargeTitle": "File is too large to preview",
+  "tooLargeDescription": "{{size}} exceeds the {{limit}} preview limit.",
+  "previewFailed": "Failed to preview file: {{message}}",
+  "cannotRenderText": "This file cannot be rendered in preview mode. Switch to Source view to inspect it.",
+  "switchToSourceHint": "Switch to Source view to inspect or fix the file.",
+  "saveToPreview": "Save to preview",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
+  "resetZoom": "Reset zoom",
+  "toggle": {
+    "lockedLabel": "Preview mode; switch to source editing",
+    "editingLabel": "Editing source; switch to preview mode",
+    "lockedTitle": "Read-only preview. Click to edit source.",
+    "editingTitle": "Editing source. Click to switch to preview."
+  },
+  "json": {
+    "title": "JSON Tree",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "expandNode": "Expand node",
+    "collapseNode": "Collapse node",
+    "copyValue": "Copy value",
+    "arraySummary": "{{count}} items",
+    "objectSummary": "{{count}} keys",
+    "invalidTitle": "Invalid JSON syntax"
+  },
+  "svg": {
+    "invalid": "Could not render SVG image."
+  },
+  "mermaid": {
+    "invalidTitle": "Could not render Mermaid diagram"
+  }
+}

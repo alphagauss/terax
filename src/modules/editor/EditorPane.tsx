@@ -18,7 +18,6 @@ import type { FindHandle } from "@/modules/find";
 import { lspFormatDocument, useLspExtension } from "@/modules/lsp";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { onKeysChanged } from "@/modules/settings/store";
-import { useWorkspaceEnvStore } from "@/modules/workspace";
 import { acceptCompletion, startCompletion } from "@codemirror/autocomplete";
 import { redo, undo } from "@codemirror/commands";
 import { gotoLine } from "@codemirror/search";
@@ -78,7 +77,6 @@ import {
   useDocument,
 } from "./lib/useDocument";
 import { useEditorThemeExt } from "./lib/useEditorThemeExt";
-import { previewMediaKind, usePreviewAssetUrl } from "./lib/usePreviewAssetUrl";
 import { useVimExtension } from "./lib/useVimExtension";
 import { vimHandlersExtension } from "./lib/vimHandlers";
 
@@ -224,7 +222,6 @@ export const EditorCore = memo(
     const vimMode = usePreferencesStore((s) => s.vimMode);
     const vimExtension = useVimExtension(vimMode);
     const [wordWrap, toggleTemporaryWordWrap] = useTemporaryWordWrap();
-    const workspace = useWorkspaceEnvStore((s) => s.env);
     const languageRef = useRef<string | null>(null);
     const [langId, setLangId] = useState<string | null>(null);
     const apiKeyRef = useRef<string | null>(null);
@@ -731,13 +728,6 @@ export const EditorCore = memo(
       [path, schedulePendingGoto],
     );
 
-    const previewKind = previewMediaKind(path);
-    const previewEnabled =
-      previewKind !== null &&
-      (doc.status === "binary" ||
-        (doc.status === "toolarge" && workspace.kind !== "ssh"));
-    const previewAsset = usePreviewAssetUrl(path, workspace, previewEnabled);
-
     if (doc.status === "loading") {
       return (
         <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
@@ -753,66 +743,6 @@ export const EditorCore = memo(
       );
     }
     if (doc.status === "binary" || doc.status === "toolarge") {
-      if (previewEnabled) {
-        if (previewAsset.error) {
-          return (
-            <div className="flex h-full items-center justify-center px-6 text-center text-xs text-destructive">
-              {previewAsset.error}
-            </div>
-          );
-        }
-        if (!previewAsset.url) {
-          return (
-            <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-              {t("common:loading")}
-            </div>
-          );
-        }
-        return (
-          <div className="app-scrollbar flex h-full min-h-0 flex-col items-center justify-center bg-background p-4 overflow-auto">
-            {previewKind === "image" && (
-              <img
-                src={previewAsset.url}
-                loading="lazy"
-                decoding="async"
-                className="max-w-full max-h-full object-contain rounded-md border border-border shadow-sm"
-                style={{
-                  backgroundImage:
-                    "conic-gradient(var(--muted) 0.25turn, transparent 0.25turn 0.5turn, var(--muted) 0.5turn 0.75turn, transparent 0.75turn)",
-                  backgroundSize: "20px 20px",
-                }}
-                alt={path.split("/").pop()}
-              />
-            )}
-            {previewKind === "video" && (
-              // biome-ignore lint/a11y/useMediaCaption: local media preview opens arbitrary files with no caption track
-              <video
-                controls
-                preload="metadata"
-                className="max-w-full max-h-full"
-                src={previewAsset.url}
-              />
-            )}
-            {previewKind === "audio" && (
-              // biome-ignore lint/a11y/useMediaCaption: local media preview opens arbitrary files with no caption track
-              <audio
-                controls
-                preload="metadata"
-                className="w-full max-w-md"
-                src={previewAsset.url}
-              />
-            )}
-            {previewKind === "pdf" && (
-              <iframe
-                src={previewAsset.url}
-                className="w-full h-full border-none"
-                title={path.split("/").pop()}
-              />
-            )}
-          </div>
-        );
-      }
-
       const canForce =
         doc.status === "toolarge" && doc.size <= FORCE_READ_LIMIT;
       return (

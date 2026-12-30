@@ -223,6 +223,7 @@ pub fn run() {
             commands::files::fs_read_file,
             commands::files::fs_sync_file,
             commands::files::fs_read_binary,
+            commands::files::fs_read_binary_raw,
             commands::files::fs_file_version,
             commands::files::fs_write_file,
             commands::files::fs_write_file_checked,

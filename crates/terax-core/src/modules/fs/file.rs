@@ -223,7 +223,7 @@ pub struct FileStat {
     pub kind: StatKind,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct BinaryReadResult {
     pub bytes: Vec<u8>,
     pub size: u64,
@@ -365,11 +365,17 @@ pub async fn fs_read_file(
     read_file_sync(&resolve_path(&path, &workspace), force.unwrap_or(false))
 }
 
-/// 在指定工作区执行操作，状态由调用者持有。
-pub async fn fs_read_binary(
+/// 按上限读取二进制文件，支持 Local、WSL 与 SSH 工作区。
+///
+/// 上限会钳制到 `FORCE_MAX_READ_BYTES` 内；本地读取在阻塞线程池执行，避免阻塞异步运行时。
+pub async fn fs_read_binary_bounded(
     path: String,
     workspace: Option<WorkspaceEnv>,
+    max_bytes: Option<u64>,
 ) -> Result<BinaryReadResult, String> {
+    let limit = max_bytes
+        .unwrap_or(MAX_READ_BYTES)
+        .clamp(1, FORCE_MAX_READ_BYTES);
     let workspace = WorkspaceEnv::from_option(workspace);
     if let Some(profile_id) = workspace.ssh_profile_id() {
         #[cfg(not(feature = "workspace-runtime"))]
@@ -382,11 +388,9 @@ pub async fn fs_read_binary(
             let workspace = remote::manager::global_manager()?
                 .workspace(profile_id)
                 .await?;
-            return match remote::file_service::read_snapshot(&workspace, &path, MAX_READ_BYTES)
-                .await?
-            {
+            return match remote::file_service::read_snapshot(&workspace, &path, limit).await? {
                 remote::file_service::RemoteFileRead::TooLarge { size, .. } => {
-                    Err(format!("file is too large: {size} bytes"))
+                    Err(format!("FILE_TOO_LARGE:{size}:{limit}"))
                 }
                 remote::file_service::RemoteFileRead::Content { bytes, size, .. } => {
                     Ok(BinaryReadResult { size, bytes })
@@ -395,7 +399,16 @@ pub async fn fs_read_binary(
         }
     }
 
-    read_binary_sync(&resolve_path(&path, &workspace))
+    let resolved = resolve_path(&path, &workspace);
+    run_blocking(move || read_binary_sync_bounded(&resolved, limit)).await
+}
+
+/// 在指定工作区读取二进制文件（沿用默认 10 MB 上限）。
+pub async fn fs_read_binary(
+    path: String,
+    workspace: Option<WorkspaceEnv>,
+) -> Result<BinaryReadResult, String> {
+    fs_read_binary_bounded(path, workspace, Some(MAX_READ_BYTES)).await
 }
 
 /// 在数据源端计算当前文件版本，不传输文件正文。
@@ -542,20 +555,20 @@ fn read_file_sync(p: &Path, force: bool) -> Result<ReadResult, String> {
     classify_bytes(bytes, mtime)
 }
 
-fn read_binary_sync(p: &Path) -> Result<BinaryReadResult, String> {
+fn read_binary_sync_bounded(p: &Path, limit: u64) -> Result<BinaryReadResult, String> {
     let meta = std::fs::metadata(p).map_err(|e| {
         log::debug!("fs_read_binary stat({}) failed: {e}", p.display());
         e.to_string()
     })?;
-    if meta.len() > MAX_READ_BYTES {
-        return Err(format!("file is too large: {} bytes", meta.len()));
+    if meta.len() > limit {
+        return Err(format!("FILE_TOO_LARGE:{}:{limit}", meta.len()));
     }
-    let bytes = read_local_bounded(p, MAX_READ_BYTES, meta.len()).map_err(|e| {
+    let bytes = read_local_bounded(p, limit, meta.len()).map_err(|e| {
         log::debug!("fs_read_binary read({}) failed: {e}", p.display());
         e.to_string()
     })?;
-    if bytes.len() as u64 > MAX_READ_BYTES {
-        return Err(format!("file is too large: at least {} bytes", bytes.len()));
+    if bytes.len() as u64 > limit {
+        return Err(format!("FILE_TOO_LARGE:{}:{limit}", bytes.len()));
     }
     Ok(BinaryReadResult {
         size: bytes.len() as u64,
@@ -1334,7 +1347,7 @@ mod tests {
         let expected = [0x89, 0x50, 0x4e, 0x47, 0x00, 0xff];
         std::fs::write(&f, expected).unwrap();
 
-        let result = read_binary_sync(&f).unwrap();
+        let result = read_binary_sync_bounded(&f, MAX_READ_BYTES).unwrap();
         assert_eq!(result.bytes, expected);
         assert_eq!(result.size, expected.len() as u64);
     }
@@ -1555,5 +1568,19 @@ mod tests {
         assert_eq!(std::fs::read(&target).unwrap(), b"payload");
         // The pre-staged symlink target must not have been written through.
         assert_eq!(std::fs::read(&outside).unwrap(), b"untouched");
+    }
+
+    #[test]
+    fn binary_read_bounded_enforces_limit_and_reports_structured_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample.bin");
+        std::fs::write(&path, vec![0x42u8; 32]).unwrap();
+
+        let ok = read_binary_sync_bounded(&path, 32).unwrap();
+        assert_eq!(ok.size, 32);
+        assert_eq!(ok.bytes.len(), 32);
+
+        let err = read_binary_sync_bounded(&path, 16).unwrap_err();
+        assert_eq!(err, "FILE_TOO_LARGE:32:16");
     }
 }

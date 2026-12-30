@@ -9,9 +9,9 @@ import { cn } from "@/lib/utils";
 import {
   AiDiffView,
   type EditorPaneHandle,
-  EditorView,
   GitDiffView,
 } from "@/modules/editor";
+import { FileTabView } from "@/modules/file-preview";
 import type { FindHandle } from "@/modules/find";
 import { MarkdownView } from "@/modules/markdown";
 import type { MarkdownPreviewPaneHandle } from "@/modules/markdown/MarkdownPreviewPane";
@@ -121,7 +121,7 @@ export function WorkbenchRegisteredView({
         />
       )}
       {tab.kind === "editor" && (
-        <EditorView
+        <FileTabView
           tab={tab}
           visible={visible}
           focused={focused}
