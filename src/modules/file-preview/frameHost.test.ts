@@ -8,12 +8,22 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import tauriConfig from "../../../src-tauri/tauri.conf.json";
 import { mountFileViewerFrame } from "./frameHost";
 import { readTeraxViewerThemeTokens } from "./viewerTheme";
 
 describe("mountFileViewerFrame", () => {
   afterEach(() => {
     document.body.replaceChildren();
+  });
+
+  it("allows same-origin frames in the packaged application", () => {
+    const frameAncestors = tauriConfig.app.security.csp
+      .split(";")
+      .map((directive) => directive.trim())
+      .filter((directive) => directive.startsWith("frame-ancestors"));
+
+    expect(frameAncestors).toEqual(["frame-ancestors 'self'"]);
   });
 
   it("mounts iframe with allow-forms and allow-downloads while keeping top navigation blocked", async () => {
