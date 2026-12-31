@@ -1,0 +1,341 @@
+diff --git a/dist/spreadsheet/drawingPanes.js b/dist/spreadsheet/drawingPanes.js
+index fe6b71de133fae79a03ca230a4a6787c89e303c0..288d05fbb1cfa0703ac0758fdbf1b3567e143350 100644
+--- a/dist/spreadsheet/drawingPanes.js
++++ b/dist/spreadsheet/drawingPanes.js
+@@ -1,8 +1,7 @@
+-export function getDrawingPlacements(drawing, bounds, viewport, frozenWidth, frozenHeight) {
++export function getDrawingPlacements(drawing, bounds, viewport, frozenWidth, frozenHeight, margin = 240) {
+     if (!frozenWidth && !frozenHeight) {
+         const left = bounds.left - viewport.scrollX;
+         const top = bounds.top - viewport.scrollY;
+-        const margin = 240;
+         return left + bounds.width >= -margin && left <= viewport.width + margin &&
+             top + bounds.height >= -margin && top <= viewport.height + margin
+             ? [{ drawing, ...bounds, left, top }]
+diff --git a/dist/spreadsheet/imageSource.js b/dist/spreadsheet/imageSource.js
+index 8a35063716c75bd65db5d7d959f2f0046698590d..4765a6d649661ef0be848d75eb352a85b5ae9a04 100644
+--- a/dist/spreadsheet/imageSource.js
++++ b/dist/spreadsheet/imageSource.js
+@@ -60,15 +60,26 @@ const loadUtif = async () => {
+     const imported = await import('utif');
+     return imported.default || imported;
+ };
+-export const createSpreadsheetImageSourceResolver = (documentRef) => {
++const MEDIA_PREFIX = 'terax-xlsx-media:';
++export const isDeferredSpreadsheetImage = (image) => image.src.startsWith(MEDIA_PREFIX);
++export const createSpreadsheetImageSourceResolver = (documentRef, workbook) => {
+     const view = documentRef.defaultView;
+     const decodeAtob = (view === null || view === void 0 ? void 0 : view.atob.bind(view)) || globalThis.atob.bind(globalThis);
+     const urlApi = (view === null || view === void 0 ? void 0 : view.URL) || URL;
+     const cache = new Map();
+     const objectUrls = new Set();
+     let disposed = false;
+-    const decodeTiff = async (source, payload) => {
+-        const bytes = decodeBase64(payload, decodeAtob);
++    let archive;
++    const createImageUrl = (blob) => {
++        if (disposed) return undefined;
++        const url = urlApi.createObjectURL(blob);
++        objectUrls.add(url);
++        return url;
++    };
++    const decodeTiff = async (bytes) => {
++        if (bytes.byteLength > MAX_TIFF_SOURCE_BYTES) {
++            throw new Error('TIFF source exceeds the embedded-image safety limit.');
++        }
+         const input = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+         const utif = await loadUtif();
+         const ifd = utif.decode(input)[0];
+@@ -100,16 +111,34 @@ export const createSpreadsheetImageSourceResolver = (documentRef) => {
+         if (!blob) {
+             throw new Error('Unable to encode the TIFF preview as PNG.');
+         }
+-        const objectUrl = urlApi.createObjectURL(blob);
+-        if (disposed) {
+-            urlApi.revokeObjectURL(objectUrl);
+-            return source;
++        return createImageUrl(blob);
++    };
++    const loadEmbeddedImage = async (image) => {
++        archive ??= import('jszip').then(({ default: JSZip }) => JSZip.loadAsync(workbook));
++        const path = decodeURIComponent(image.src.slice(MEDIA_PREFIX.length));
++        const zip = await archive;
++        const lowerPath = path.toLowerCase();
++        const file = zip.file(path) || Object.values(zip.files)
++            .find(entry => !entry.dir && entry.name.toLowerCase() === lowerPath);
++        if (disposed || !file) return undefined;
++        const bytes = await file.async('uint8array');
++        if (disposed) return undefined;
++        if (/image\/(?:tif|tiff)/i.test(image.contentType) ||
++            hasTiffHeader(String.fromCharCode(...bytes.subarray(0, 4)))) {
++            return decodeTiff(bytes);
+         }
+-        objectUrls.add(objectUrl);
+-        return objectUrl;
++        return createImageUrl(new Blob([bytes], { type: image.contentType }));
+     };
+     return {
+         resolve(image) {
++            if (isDeferredSpreadsheetImage(image)) {
++                let pending = cache.get(image.src);
++                if (!pending) {
++                    pending = loadEmbeddedImage(image).catch(() => undefined);
++                    cache.set(image.src, pending);
++                }
++                return pending;
++            }
+             const parsed = getBase64Payload(image.src);
+             if (!parsed) {
+                 return Promise.resolve(image.src);
+@@ -121,7 +150,9 @@ export const createSpreadsheetImageSourceResolver = (documentRef) => {
+             }
+             let pending = cache.get(image.src);
+             if (!pending) {
+-                pending = decodeTiff(image.src, parsed.payload).catch(() => image.src);
++                pending = Promise.resolve()
++                    .then(() => decodeTiff(decodeBase64(parsed.payload, decodeAtob)))
++                    .catch(() => image.src);
+                 cache.set(image.src, pending);
+             }
+             return pending;
+diff --git a/dist/spreadsheet/worker/sheetjs/parser.js b/dist/spreadsheet/worker/sheetjs/parser.js
+index 307bea187bc91e041d103a39495df7c857086ff3..a1ab706ffd2ed34e968b3d0a944801f24fca2916 100644
+--- a/dist/spreadsheet/worker/sheetjs/parser.js
++++ b/dist/spreadsheet/worker/sheetjs/parser.js
+@@ -87,17 +87,17 @@ const sanitizeToleratedMerges = (workbook) => {
+         });
+     }
+ };
+-const readPreparedWorkbook = (input, validateMerges) => (input.kind === 'text'
++const readPreparedWorkbook = (input, validateMerges, deferMedia) => (input.kind === 'text'
+     ? read(input.data, { ...readOptions, type: prefersSheetJsTextSniff(input.data) ? 'string' : 'binary', validateMerges })
+-    : read(input.data, { ...readOptions, validateMerges }));
+-const readWorkbookWithMergeRecovery = (input) => {
++    : read(input.data, { ...readOptions, validateMerges, deferMedia }));
++const readWorkbookWithMergeRecovery = (input, deferMedia) => {
+     try {
+-        return readPreparedWorkbook(input, true);
++        return readPreparedWorkbook(input, true, deferMedia);
+     }
+     catch (error) {
+         if (!isMergeValidationError(error))
+             throw error;
+-        const workbook = readPreparedWorkbook(input, false);
++        const workbook = readPreparedWorkbook(input, false, deferMedia);
+         sanitizeToleratedMerges(workbook);
+         console.warn(`[file-viewer] Recovered a workbook with invalid merge metadata: ${error.message}`);
+         return workbook;
+@@ -408,6 +408,10 @@ export const parseSpreadsheetWorkbook = async (context, sourceBytes, source = {}
+     var _a, _b;
+     try {
+         const data = await decryptSpreadsheetPackage(sourceBytes, source.fileType, source.password, source.signal);
++        const signature = data.byteLength >= 2 ? new DataView(data).getUint16(0, false) : 0;
++        // 视口只能从原始 ZIP 快照中取图。解密后的工作簿沿用原来的图片处理。
++        const deferMedia = signature === 0x504b && data === sourceBytes &&
++            /^(xlsx|xlsm|xlsb|xltx|xltm|xlam)$/i.test(source.fileType || '');
+         const input = prepareSpreadsheetReadInput(data, source);
+         if (input.kind === 'binary')
+             await ensureLegacySpreadsheetCodepages(input.data, source);
+@@ -415,13 +419,13 @@ export const parseSpreadsheetWorkbook = async (context, sourceBytes, source = {}
+         let optimized;
+         if (compact) {
+             try {
+-                const candidate = readWorkbookWithMergeRecovery({ kind: 'binary', data: compact.data });
++                const candidate = readWorkbookWithMergeRecovery({ kind: 'binary', data: compact.data }, deferMedia);
+                 if (compact.restore(candidate))
+                     optimized = candidate;
+             }
+             catch { }
+         }
+-        context.workbook = optimized !== null && optimized !== void 0 ? optimized : readWorkbookWithMergeRecovery(input);
++        context.workbook = optimized !== null && optimized !== void 0 ? optimized : readWorkbookWithMergeRecovery(input, deferMedia);
+         const workbook = context.workbook;
+         recoverUncachedFormulaValues(workbook);
+         context.displayFormats = { locale: source.locale, date1904: !!((_b = (_a = workbook.Workbook) === null || _a === void 0 ? void 0 : _a.WBProps) === null || _b === void 0 ? void 0 : _b.date1904) };
+@@ -431,14 +435,13 @@ export const parseSpreadsheetWorkbook = async (context, sourceBytes, source = {}
+         });
+         context.comments = commentResult.comments;
+         context.commentsError = commentResult.hasError;
+-        const signature = data.byteLength >= 2 ? new DataView(data).getUint16(0, false) : 0;
+         if (signature === 0x504b) {
+             const [charts, cellImages] = await Promise.all([
+                 parseSpreadsheetCharts(data, context.workbook).catch((error) => {
+                     console.warn('[file-viewer] Spreadsheet chart parsing failed; continuing with cell content.', error);
+                     return {};
+                 }),
+-                parseSpreadsheetCellImages(data).catch((error) => {
++                parseSpreadsheetCellImages(data, deferMedia).catch((error) => {
+                     console.warn('[file-viewer] Spreadsheet cell image parsing failed; continuing with cell content.', error);
+                     return {};
+                 }),
+diff --git a/dist/spreadsheet/worker/sheetjs/richDataParser.js b/dist/spreadsheet/worker/sheetjs/richDataParser.js
+index c815f7471ac79cb5cb7bc94fe3af2edb60291853..93bb2c1cc11eb3cae130fb0d01644da7586073a8 100644
+--- a/dist/spreadsheet/worker/sheetjs/richDataParser.js
++++ b/dist/spreadsheet/worker/sheetjs/richDataParser.js
+@@ -174,7 +174,10 @@ const embeddedRelationshipId = (element) => {
+         element.getAttribute('embed') ||
+         '');
+ };
+-const loadWpsCellImages = async (zip, relationship, contentTypes) => {
++const imageSource = async (file, contentType, deferMedia) => deferMedia
++    ? 'terax-xlsx-media:' + encodeURIComponent(file.name)
++    : 'data:' + contentType + ';base64,' + await file.async('base64');
++const loadWpsCellImages = async (zip, relationship, contentTypes, deferMedia) => {
+     const result = new Map();
+     if (!relationship) {
+         return result;
+@@ -201,13 +204,13 @@ const loadWpsCellImages = async (zip, relationship, contentTypes) => {
+         }
+         result.set(imageId, {
+             id: imageId,
+-            src: `data:${contentType};base64,${await imageFile.async('base64')}`,
++            src: await imageSource(imageFile, contentType, deferMedia),
+             contentType
+         });
+     }));
+     return result;
+ };
+-const loadRichValueImages = async (zip, structures, richValues, relationshipIds, relationships, contentTypes) => {
++const loadRichValueImages = async (zip, structures, richValues, relationshipIds, relationships, contentTypes, deferMedia) => {
+     const result = new Map();
+     await Promise.all(richValues.map(async (richValue, richValueIndex) => {
+         const structure = structures[richValue.structureIndex];
+@@ -229,16 +232,15 @@ const loadRichValueImages = async (zip, structures, richValues, relationshipIds,
+         if (!imageFile || !contentType.startsWith('image/')) {
+             return;
+         }
+-        const base64 = await imageFile.async('base64');
+         result.set(richValueIndex, {
+             id: imageRelationship.id,
+-            src: `data:${contentType};base64,${base64}`,
++            src: await imageSource(imageFile, contentType, deferMedia),
+             contentType
+         });
+     }));
+     return result;
+ };
+-export const parseSpreadsheetCellImages = async (data) => {
++export const parseSpreadsheetCellImages = async (data, deferMedia) => {
+     const zip = await JSZip.loadAsync(data);
+     const [workbookDocument, workbookRelationships, contentTypesDocument] = await Promise.all([
+         loadXml(zip, WORKBOOK_PART),
+@@ -268,10 +270,10 @@ export const parseSpreadsheetCellImages = async (data) => {
+             loadRelationships(zip, richValueRelationListRelationship.target)
+         ]);
+         metadataRichValueIndexes = parseMetadataRichValueIndexes(metadataDocument);
+-        richValueImages = await loadRichValueImages(zip, parseRichValueStructures(richValueStructureDocument), parseRichValues(richValueDocument), parseRichValueRelationshipIds(richValueRelationListDocument), richValueRelationships, contentTypes);
++        richValueImages = await loadRichValueImages(zip, parseRichValueStructures(richValueStructureDocument), parseRichValues(richValueDocument), parseRichValueRelationshipIds(richValueRelationListDocument), richValueRelationships, contentTypes, deferMedia);
+     }
+     const wpsCellImageRelationship = workbookRelationships.find((relationship) => (WPS_CELL_IMAGE_RELATIONSHIPS.has(relationship.type.toLowerCase())));
+-    const wpsCellImages = await loadWpsCellImages(zip, wpsCellImageRelationship, contentTypes);
++    const wpsCellImages = await loadWpsCellImages(zip, wpsCellImageRelationship, contentTypes, deferMedia);
+     if (!richValueImages.size && !wpsCellImages.size) {
+         return result;
+     }
+diff --git a/dist/spreadsheet.js b/dist/spreadsheet.js
+index f1e7743e50e199e91bf921fc3c4add11ac129904..4eef0836464c0e4221c34719dc2c44bef245fe6c 100644
+--- a/dist/spreadsheet.js
++++ b/dist/spreadsheet.js
+@@ -6,7 +6,7 @@ import { createSpreadsheetRangeNavigation } from './spreadsheet/rangeNavigation.
+ import { createSpreadsheetPasswordPrompt, spreadsheetPasswordStyle } from './spreadsheet/passwordPrompt.js';
+ import { createFileViewerWorkerController, createFileViewerTranslator, normalizeFileViewerErrorMessage, createFileViewerZoomChangeEmitter as createZoomChangeEmitter, createEmptyFileViewerSearchState, registerFileViewerSearchProvider, registerFileViewerViewStateProvider, registerFileViewerZoomProvider, resolveFileViewerColorScheme, resolveFileViewerLocale, resolveFileViewerFitScale, resolveFileViewerRuntimeAssetBaseUrl, resolveFileViewerSpreadsheetWorkerUrl, unregisterFileViewerSearchProvider, unregisterFileViewerViewStateProvider, unregisterFileViewerZoomProvider, } from '@file-viewer/core';
+ import { renderSpreadsheetChart } from './spreadsheet/chartRenderer.js';
+-import { createSpreadsheetImageSourceResolver } from './spreadsheet/imageSource.js';
++import { createSpreadsheetImageSourceResolver, isDeferredSpreadsheetImage } from './spreadsheet/imageSource.js';
+ import { shouldFillSpreadsheetViewport, SpreadsheetViewportFill } from './spreadsheet/viewport.js';
+ import { getEffectiveFrozenRowCount, installFrozenRows } from './spreadsheet/frozenRows.js';
+ import { installSheetGridlines } from './spreadsheet/gridlines.js';
+@@ -566,6 +566,7 @@ const renderFileViewerSpreadsheet = async (buffer, target, type, context) => {
+     root.dataset.viewerZoomProvider = 'xlsx';
+     const loading = documentRef.createElement('div');
+     loading.className = 'loading';
++    loading.dataset.initialWorkbook = 'true';
+     const loadingCard = documentRef.createElement('div');
+     loadingCard.className = 'loading-card';
+     const loadingBrand = documentRef.createElement('div');
+@@ -688,7 +689,7 @@ const renderFileViewerSpreadsheet = async (buffer, target, type, context) => {
+     let lastScrollY = 0;
+     let sheetSessionId = 0;
+     let disposed = false;
+-    const imageSourceResolver = createSpreadsheetImageSourceResolver(documentRef);
++    const imageSourceResolver = createSpreadsheetImageSourceResolver(documentRef, buffer);
+     let imageLightboxPreviousFocus = null;
+     let hasNotifiedFirstPaint = false;
+     let hasAppliedDefaultInitialFit = false;
+@@ -857,9 +858,13 @@ const renderFileViewerSpreadsheet = async (buffer, target, type, context) => {
+         imageLightboxPreviousFocus = documentRef.activeElement instanceof HTMLElement
+             ? documentRef.activeElement
+             : null;
+-        lightboxImage.src = image.src;
++        if (isDeferredSpreadsheetImage(image)) {
++            lightboxImage.removeAttribute('src');
++        } else {
++            lightboxImage.src = image.src;
++        }
+         void imageSourceResolver.resolve(image).then((source) => {
+-            if (!disposed && imageLightbox.dataset.imageId === image.id) {
++            if (source && !disposed && imageLightbox.dataset.imageId === image.id) {
+                 lightboxImage.src = source;
+             }
+         });
+@@ -971,15 +976,16 @@ const renderFileViewerSpreadsheet = async (buffer, target, type, context) => {
+             ? Math.min(width, Math.max(0, ((_b = table === null || table === void 0 ? void 0 : table.ctx.fixedLeftWidth) !== null && _b !== void 0 ? _b : 0) - scalePx(INDEX_COLUMN_WIDTH)))
+             : 0;
+         const frozenHeight = ((_c = virtualState.freeze) === null || _c === void 0 ? void 0 : _c.rows) ? Math.min(height, frozenRows.height) : 0;
+-        const project = (drawing) => {
++        const project = (drawing, margin) => {
+             const item = applyAutoRowDrawingGeometry(drawing, virtualState);
+             return getDrawingPlacements(item, {
+                 left: scalePx(item.left), top: scalePx(item.top),
+                 width: scalePx(item.width), height: scalePx(item.height),
+-            }, { ...imageViewportState, width, height }, frozenWidth, frozenHeight);
++            }, { ...imageViewportState, width, height }, frozenWidth, frozenHeight, margin);
+         };
+-        renderedImages = sheetImages.flatMap(project);
+-        renderedCharts = sheetCharts.flatMap(project);
++        // 图片在实际进入视口时才解压。图表保留原先的视口外预渲染范围。
++        renderedImages = width && height ? sheetImages.flatMap(image => project(image, isDeferredSpreadsheetImage(image) ? 0 : undefined)) : [];
++        renderedCharts = sheetCharts.flatMap(chart => project(chart));
+         setHidden(imageViewport, renderedImages.length === 0 && renderedCharts.length === 0);
+         Object.assign(imageViewport.style, {
+             left: `${scalePx(INDEX_COLUMN_WIDTH)}px`,
+@@ -993,13 +999,15 @@ const renderFileViewerSpreadsheet = async (buffer, target, type, context) => {
+             const image = placement.drawing;
+             const element = documentRef.createElement('img');
+             element.className = 'excel-image';
+-            element.src = image.src;
++            if (!isDeferredSpreadsheetImage(image)) {
++                element.src = image.src;
++            }
+             element.alt = image.id;
+             element.draggable = false;
+             Object.assign(element.style, getDrawingPlacementStyle(placement));
+             element.dataset.imageIndex = `${index}`;
+             void imageSourceResolver.resolve(image).then((source) => {
+-                if (!disposed && element.isConnected && element.src !== source) {
++                if (source && !disposed && element.isConnected && element.src !== source) {
+                     element.src = source;
+                 }
+             });
+@@ -1803,6 +1811,7 @@ const renderFileViewerSpreadsheet = async (buffer, target, type, context) => {
+         renderChrome();
+         if (!hasNotifiedFirstPaint) {
+             hasNotifiedFirstPaint = true;
++            delete loading.dataset.initialWorkbook;
+             (_a = context === null || context === void 0 ? void 0 : context.onProgressiveRender) === null || _a === void 0 ? void 0 : _a.call(context);
+         }
+         if (isFirstWindow) {
+@@ -2175,7 +2184,12 @@ const renderFileViewerSpreadsheet = async (buffer, target, type, context) => {
+                 });
+             }
+             else {
+-                password = await passwordPrompt.request(reason);
++                const pendingPassword = passwordPrompt.request(reason);
++                // 密码输入是首个可用界面，先让宿主完成挂载，避免等解锁后才显示输入框。
++                delete loading.dataset.initialWorkbook;
++                resolveWorkbookReady?.();
++                resolveWorkbookReady = null;
++                password = await pendingPassword;
+             }
+         }
+         catch {

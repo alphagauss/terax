@@ -11,4 +11,6 @@ peerDependencyRules:
     "bun-ffi-structs@0.3.1>typescript": "6.0.3"
 
 patchedDependencies:
+  '@file-viewer/renderer-spreadsheet@3.4.3': patches/@file-viewer__renderer-spreadsheet@3.4.3.patch
   react-screenshots@0.6.1: patches/react-screenshots@0.6.1.patch
+  styled-exceljs@0.21.7: patches/styled-exceljs@0.21.7.patch

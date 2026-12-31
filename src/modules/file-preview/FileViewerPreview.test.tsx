@@ -98,13 +98,14 @@ it("reads once after watch registration and reloads only when the visible file c
     await act(async () => render(true));
     expect(mocks.mount).toHaveBeenCalledOnce();
     expect(mocks.read).not.toHaveBeenCalled();
-    expect(container.querySelector('[role="status"]')).not.toBeNull();
+    expect(container.querySelector(".opacity-0")).not.toBeNull();
 
     await act(async () => {
       notifyChange();
       registerWatch();
     });
     expect(mocks.read).toHaveBeenCalledOnce();
+    expect(container.querySelector(".opacity-0")).toBeNull();
     expect(container.querySelector('[role="status"]')).toBeNull();
 
     await act(async () => notifyChange());
@@ -123,6 +124,72 @@ it("reads once after watch registration and reloads only when the visible file c
     finishInitialRender();
     await act(async () => root.unmount());
     container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("delays the loading overlay by 250 ms across formats and shows format metadata", async () => {
+  const finish: (() => void)[] = [];
+  mocks.mount.mockImplementation(
+    async ({
+      loadSource,
+      onReadable,
+    }: Parameters<typeof mountFileViewerFrame>[0]) => {
+      await loadSource();
+      return new Promise((resolve) => {
+        const mounted = { dispose: vi.fn(), setTheme: vi.fn() };
+        finish.push(() => {
+          onReadable(mounted);
+          resolve({ kind: "ready", mounted });
+        });
+      });
+    },
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const render = (file: string) =>
+    root.render(
+      <FileViewerPreview path={`C:/work/${file}`} textContent="" visible />,
+    );
+  const overlay = () => container.querySelector('[role="status"]');
+
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  try {
+    await act(async () => render("fast.xlsx"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+      finish[0]();
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(overlay()).toBeNull();
+
+    await act(async () => render("slow.xlsx"));
+    await act(async () => vi.advanceTimersByTimeAsync(249));
+    expect(overlay()).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(overlay()?.textContent).toContain("XLSX");
+    expect(overlay()?.textContent).toContain("groups.spreadsheet");
+    expect(overlay()?.textContent).toContain("parsingSpreadsheet");
+    expect(overlay()?.textContent).toContain("slow.xlsx");
+    await act(async () => finish[1]());
+    expect(overlay()).toBeNull();
+
+    await act(async () => render("spec.pdf"));
+    await act(async () => vi.advanceTimersByTimeAsync(249));
+    expect(overlay()).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(overlay()?.textContent).toContain("PDF");
+    expect(overlay()?.textContent).toContain("groups.pdf");
+    expect(overlay()?.textContent).toContain("renderingDocument");
+    expect(overlay()?.textContent).toContain("spec.pdf");
+    await act(async () => finish[2]());
+    expect(overlay()).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });

@@ -7,7 +7,10 @@
  */
 
 import { Button } from "@/components/controls/button";
-import { TabTaskOverlay } from "@/components/controls/TabTaskOverlay";
+import {
+  TabTaskOverlay,
+  type TabTaskOverlayTone,
+} from "@/components/controls/TabTaskOverlay";
 import { Hint } from "@/components/controls/tooltip";
 import { reportError } from "@/lib/errors";
 import { useCancellableTask } from "@/lib/useCancellableTask";
@@ -26,11 +29,34 @@ import {
   PREVIEW_BINARY_FORCE_BYTES,
   type PreviewBinaryLoadResult,
 } from "./binaryLoader";
+import {
+  extractFileExtension,
+  type FileViewerGroupId,
+  resolveFileViewerGroup,
+} from "./fileViewerGroups";
 import { type MountedFileViewerFrame, mountFileViewerFrame } from "./frameHost";
 import { readTeraxViewerThemeTokens } from "./viewerTheme";
 
+const LOADING_OVERLAY_DELAY_MS = 250;
+
+const GROUP_OVERLAY_TONE: Record<FileViewerGroupId, TabTaskOverlayTone> = {
+  word: "info",
+  spreadsheet: "success",
+  presentation: "warning",
+  pdf: "destructive",
+  ofd: "info",
+  iwork: "primary",
+  archive: "warning",
+  data: "primary",
+  epub: "info",
+  chm: "info",
+  email: "info",
+  mindmap: "warning",
+  image: "primary",
+};
+
 type Status =
-  | { kind: "loading" }
+  | { kind: "loading"; showOverlay: boolean }
   | { kind: "ready" }
   | { kind: "cancelled" }
   | { kind: "toolarge"; size: number; limit: number; canForce: boolean }
@@ -72,14 +98,28 @@ export function FileViewerPreview({
   themeRef.current = resolvedMode;
   const localeRef = useRef(i18n.language);
   localeRef.current = i18n.language;
-  const loadingLabelRef = useRef(t("loading"));
-  loadingLabelRef.current = t("loading");
 
-  const [status, setStatus] = useState<Status>({ kind: "loading" });
+  const filename = path.split(/[/\\]/).pop() ?? path;
+  const extension = extractFileExtension(filename);
+  const viewerGroup = resolveFileViewerGroup(filename);
+  const isSpreadsheet = viewerGroup === "spreadsheet";
+  const overlayBadge =
+    extension && extension.length <= 5
+      ? extension.toUpperCase()
+      : (viewerGroup?.toUpperCase().slice(0, 5) ?? "FILE");
+  const overlayKicker = t(
+    viewerGroup ? `groups.${viewerGroup}` : "groups.fallback",
+  );
+  const overlayTone: TabTaskOverlayTone = viewerGroup
+    ? GROUP_OVERLAY_TONE[viewerGroup]
+    : "primary";
+  const [status, setStatus] = useState<Status>({
+    kind: "loading",
+    showOverlay: false,
+  });
   const [reloadToken, setReloadToken] = useState(0);
   const [forcedPath, setForcedPath] = useState<string | null>(null);
 
-  const filename = path.split(/[/\\]/).pop() ?? path;
   const canOpenExternally = showExternalOpen && workspace.kind === "local";
 
   useEffect(() => {
@@ -146,10 +186,18 @@ export function FileViewerPreview({
     const watchReady = watchReadyRef.current;
 
     let disposed = false;
-    setStatus({ kind: "loading" });
+    setStatus({ kind: "loading", showOverlay: false });
+    const overlayTimer = window.setTimeout(() => {
+      setStatus((current) =>
+        current.kind === "loading"
+          ? { ...current, showOverlay: true }
+          : current,
+      );
+    }, LOADING_OVERLAY_DELAY_MS);
 
     const showFrame = (mounted: MountedFileViewerFrame) => {
       if (disposed || frameRef.current === mounted) return;
+      clearTimeout(overlayTimer);
       frameRef.current = mounted;
       mounted.setTheme(
         themeRef.current,
@@ -182,7 +230,11 @@ export function FileViewerPreview({
               }
               if (source.kind === "ok") {
                 reportProgress(
-                  t("renderingDocument", { size: formatBytes(source.size) }),
+                  isSpreadsheet
+                    ? t("parsingSpreadsheet")
+                    : t("renderingDocument", {
+                        size: formatBytes(source.size),
+                      }),
                 );
               }
               return source;
@@ -193,7 +245,7 @@ export function FileViewerPreview({
             signal,
             onReadable: showFrame,
           }),
-        { label: loadingLabelRef.current, cancelDelayMs: 1200 },
+        { label: t("loading"), cancelDelayMs: 1200 },
       )
       .then((result) => {
         if (disposed) {
@@ -227,16 +279,19 @@ export function FileViewerPreview({
           kind: "error",
           message: error instanceof Error ? error.message : String(error),
         });
-      });
+      })
+      .finally(() => clearTimeout(overlayTimer));
 
     return () => {
       disposed = true;
+      clearTimeout(overlayTimer);
       taskRef.current.cancel();
       frameRef.current?.dispose();
       frameRef.current = null;
     };
   }, [
     filename,
+    isSpreadsheet,
     maxBytes,
     path,
     reloadToken,
@@ -266,9 +321,12 @@ export function FileViewerPreview({
       )}
 
       <TabTaskOverlay
-        visible={visible && status.kind === "loading"}
-        label={task.label || t("loading")}
-        progress={task.progress}
+        visible={visible && status.kind === "loading" && status.showOverlay}
+        badge={overlayBadge}
+        kicker={overlayKicker}
+        tone={overlayTone}
+        label={task.progress || t("loading")}
+        progress={filename}
         canCancel={task.canCancel}
         onCancel={task.cancel}
         className="bg-background backdrop-blur-none"

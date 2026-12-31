@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "vite";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const rootRequire = createRequire(join(root, "package.json"));
 const outDir = join(root, "public/file-viewer");
 const stampPath = join(outDir, ".stamp");
 const force = process.argv.includes("--force");
@@ -35,7 +36,10 @@ async function computeInputStamp() {
   hash.update(JSON.stringify(fvDeps));
   for (const rel of [
     "scripts/build-file-viewer.mjs",
+    "patches/@file-viewer__renderer-spreadsheet@3.4.3.patch",
+    "patches/styled-exceljs@0.21.7.patch",
     "src/file-viewer/viewer.ts",
+    "src/file-viewer/viewerPolicies.ts",
     "src/modules/file-preview/fileViewerGroups.ts",
     "src/modules/file-preview/viewerTheme.ts",
   ]) {
@@ -148,14 +152,18 @@ await build({
       process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome120" : "es2022",
     chunkSizeWarningLimit: 3000,
     lib: {
-      entry: join(root, "src/file-viewer/viewer.ts"),
+      entry: {
+        viewer: join(root, "src/file-viewer/viewer.ts"),
+        // 从源码打包 Worker，主线程回退和 Worker 共用相同的工作簿解析补丁。
+        "vendor/xlsx/sheet.worker": rootRequire.resolve(
+          "@file-viewer/renderer-spreadsheet/worker/sheetjs/sheet.worker",
+        ),
+      },
       formats: ["es"],
-      fileName: () => "viewer.js",
+      fileName: (_format, entryName) => `${entryName}.js`,
     },
   },
 });
-
-const rootRequire = createRequire(join(root, "package.json"));
 
 // 1. Word / DOCX 离线 Worker
 const wordRequire = createRequire(
@@ -185,19 +193,6 @@ const pptRendererRequire = createRequire(
 );
 const pptDist = dirname(pptRendererRequire.resolve("@file-viewer/ppt"));
 await copyAsset(join(pptDist, "pptjs.worker.js"), "vendor/ppt/pptjs.worker.js");
-
-// 3. Spreadsheet 离线 Worker 与代码页映射
-const sheetDist = dirname(
-  rootRequire.resolve("@file-viewer/renderer-spreadsheet"),
-);
-await copyAsset(
-  join(sheetDist, "worker/sheet.worker.js"),
-  "vendor/xlsx/sheet.worker.js",
-);
-await copyAsset(
-  join(sheetDist, "worker/sheet.codepages.js"),
-  "vendor/xlsx/sheet.codepages.js",
-);
 
 // 4. PDF.js 离线 Worker、CMap、标准字体与 WASM
 const pdfDist = dirname(rootRequire.resolve("@file-viewer/renderer-pdf"));

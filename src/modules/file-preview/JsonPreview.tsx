@@ -493,6 +493,8 @@ export function JsonPreview({
 
       <TabTaskOverlay
         visible={task.running}
+        badge="JSON"
+        kicker={t("json.title")}
         label={task.label}
         progress={task.progress}
         canCancel={task.canCancel}

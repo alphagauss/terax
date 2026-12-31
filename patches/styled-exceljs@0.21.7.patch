@@ -1,0 +1,59 @@
+diff --git a/xlsx.mjs b/xlsx.mjs
+index 0fe2fe2f2008c73c0046412fa8e78a5853d9adef..10d0158036ab00282f9cf049a237a497ebdf6a79 100644
+--- a/xlsx.mjs
++++ b/xlsx.mjs
+@@ -2843,7 +2843,7 @@ function parse_zip(file/*:RawBytes*/, options/*:CFBReadOpts*/)/*:CFBContainer*/
+ 			if((EF[0x0001]||{}).usz) usz = EF[0x0001].usz;
+ 			if((EF[0x0001]||{}).csz) csz = EF[0x0001].csz;
+ 		}
+-		parse_local_file(blob, csz, usz, o, EF);
++		parse_local_file(blob, csz, usz, o, EF, options.deferMedia);
+ 		blob.l = L;
+ 	}
+ 
+@@ -2852,7 +2852,7 @@ function parse_zip(file/*:RawBytes*/, options/*:CFBReadOpts*/)/*:CFBContainer*/
+ 
+ 
+ /* head starts just after local file header signature */
+-function parse_local_file(blob/*:CFBlob*/, csz/*:number*/, usz/*:number*/, o/*:CFBContainer*/, EF) {
++function parse_local_file(blob/*:CFBlob*/, csz/*:number*/, usz/*:number*/, o/*:CFBContainer*/, EF, deferMedia) {
+ 	/* [local file header] */
+ 	blob.l += 2;
+ 	var flags = blob.read_shift(2);
+@@ -2885,6 +2885,11 @@ function parse_local_file(blob/*:CFBlob*/, csz/*:number*/, usz/*:number*/, o/*:C
+ 	/* [encryption header] */
+ 
+ 	/* [file data] */
++	// 跳过图片解压，但保留条目，解析绘图时仍能检查图片是否存在。
++	if(deferMedia && /^xl\/media\//i.test(name)) {
++		cfb_add(o, name, new Uint8Array(0), {unsafe: true, mt: date});
++		return;
++	}
+ 	var data = blob.slice(blob.l, blob.l + _csz);
+ 	switch(meth) {
+ 		case 8: data = _inflateRawSync(blob, _usz); break;
+@@ -3846,7 +3851,7 @@ function zip_read(d, o) {
+ 	switch(o.type) {
+ 		case "base64": return CFB.read(d, { type: "base64" });
+ 		case "binary": return CFB.read(d, { type: "binary" });
+-		case "buffer": case "array": return CFB.read(d, { type: "buffer" });
++		case "buffer": case "array": return CFB.read(d, { type: "buffer", deferMedia: o.deferMedia });
+ 	}
+ 	throw new Error("Unrecognized type " + o.type);
+ }
+@@ -28708,9 +28713,13 @@ function parse_sheet_drawing(sheet, type, zip, path, idx, opts, wb) {
+ 	if(opts.drawings && draw.images && draw.images.length) draw.images.forEach(function(img) {
+ 		if(!img || !img.target) return;
+ 		var ipath = resolve_path(img.target, dfile);
+-		var ibin = getzipbin(zip, ipath, true);
+ 		var contentType = drawing_mime(ipath);
+-		if(ibin) img.dataURI = "data:" + contentType + ";base64," + Base64_encode_arr(ibin);
++		if(opts.deferMedia && /^xl\/media\//i.test(ipath)) {
++			if(safegetzipfile(zip, ipath)) img.dataURI = "terax-xlsx-media:" + encodeURIComponent(ipath);
++		} else {
++			var ibin = getzipbin(zip, ipath, true);
++			if(ibin) img.dataURI = "data:" + contentType + ";base64," + Base64_encode_arr(ibin);
++		}
+ 		img.contentType = contentType;
+ 		img.path = ipath;
+ 	});

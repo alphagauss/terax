@@ -16,6 +16,10 @@ import {
   resolveFileViewerGroup,
 } from "../modules/file-preview/fileViewerGroups";
 import type { ViewerThemeTokens } from "../modules/file-preview/viewerTheme";
+import {
+  resolveInitialViewerViewOptions,
+  withReadableStatus,
+} from "./viewerPolicies";
 
 type ThemeMode = "light" | "dark";
 
@@ -79,61 +83,6 @@ const preloadRenderer = Object.entries(RENDERER_LOADERS).find(
   ([group]) => group === preloadGroup,
 )?.[1];
 const preloadedRenderer = preloadRenderer?.().catch(() => undefined);
-
-const progressiveGroups = new Set<FileViewerGroupId>([
-  "word",
-  "presentation",
-  "spreadsheet",
-  "ofd",
-  "chm",
-]);
-
-/** 将渲染器的首批内容回调接到统一的文档就绪状态。 */
-function withReadableStatus(
-  renderer: RendererPlugin,
-  group: FileViewerGroupId,
-): RendererPlugin {
-  if (!progressiveGroups.has(group)) return renderer;
-  return {
-    ...renderer,
-    handlers: renderer.handlers?.map(({ rendererId, handler }) => ({
-      rendererId,
-      async handler(buffer, target, type, context) {
-        if (!context?.renderStatus)
-          return handler(buffer, target, type, context);
-        const status = context.renderStatus;
-        let observer: MutationObserver | undefined;
-        const notifyReadable = () => {
-          if (!status.isCurrent()) return;
-          if (
-            group === "word" &&
-            !target.querySelector("section.docx > article")
-          ) {
-            // Word 渲染器也会把部分旧格式转换为 DOCX，并在插入页面前报告排版进度。
-            if (!observer) {
-              observer = new MutationObserver(notifyReadable);
-              observer.observe(target, { childList: true, subtree: true });
-            }
-            return;
-          }
-          observer?.disconnect();
-          status.ready();
-        };
-        try {
-          return await handler(buffer, target, type, {
-            ...context,
-            onProgressiveRender: () => {
-              context.onProgressiveRender?.();
-              notifyReadable();
-            },
-          });
-        } finally {
-          observer?.disconnect();
-        }
-      },
-    })),
-  };
-}
 
 let viewer: ViewerInstance | null = null;
 let currentTheme: ThemeMode = "dark";
@@ -341,7 +290,19 @@ mark.flyfish-search-match--active {
   color: ${tokens.mutedForeground} !important;
 }
 
-/* 彻底清除壳层与各渲染器内置的深蓝/浅蓝加载遮罩底色 */
+/* 首次加载统一由 Terax 宿主提示；工作表切换等预览内操作保留渲染器自身提示。 */
+.file-viewer-web-source-status[data-file-viewer-source-state='loading'],
+.excel-wrapper > .loading[data-initial-workbook],
+.pptx-loading,
+.ppt-binary-loading {
+  display: none !important;
+}
+
+.pptx-render-surface.is-loading {
+  opacity: 1 !important;
+}
+
+/* 清除渲染器内置的深蓝/浅蓝加载遮罩底色 */
 .file-viewer-web-source-status,
 .excel-wrapper .loading,
 .excel-wrapper[data-spreadsheet-theme='dark'] .loading {
@@ -352,8 +313,7 @@ mark.flyfish-search-match--active {
 
 .excel-wrapper .loading-card,
 .excel-wrapper[data-spreadsheet-theme='dark'] .loading-card,
-.excel-wrapper .sheet-loading,
-.ppt-binary-loading {
+.excel-wrapper .sheet-loading {
   background: ${tokens.toolbarBg} !important;
   border-color: ${tokens.border} !important;
   color: ${tokens.foreground} !important;
@@ -394,8 +354,6 @@ mark.flyfish-search-match--active {
   align-items: center !important;
 }
 
-.pptx-loading,
-[data-viewer-theme='dark'] .pptx-loading,
 .pptx-slideshow-button,
 [data-viewer-theme='dark'] .pptx-slideshow-button {
   background: ${tokens.toolbarBg} !important;
@@ -620,9 +578,10 @@ async function openDocument(message: OpenMessage): Promise<void> {
   try {
     applyThemeInPlace(theme, tokens);
 
+    const extension = extractFileExtension(filename);
     const group = resolveFileViewerGroup(filename);
     if (!group) {
-      const ext = extractFileExtension(filename) || filename;
+      const ext = extension || filename;
       throw new Error(`Unsupported file format: ${ext}`);
     }
 
@@ -664,6 +623,7 @@ async function openDocument(message: OpenMessage): Promise<void> {
         locale: locale.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US",
         styleIsolation: "shadow",
         toolbar: { print: false, exportHtml: false, theme: false },
+        ...resolveInitialViewerViewOptions(group, extension),
         docx: {
           darkMode: false,
           visualPagination: true,

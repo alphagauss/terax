@@ -5,7 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@file-viewer/renderer-spreadsheet@3.4.3': 58b032f9d6ff97b21fc0481a5ce5050e2b016c85b2854c9a9bc2f92da3ed026b
   react-screenshots@0.6.1: ba4bbf011352648de7ef261b2053dba54ff5c1c61cbe804846aa5f867774d99b
+  styled-exceljs@0.21.7: f9f3ef345f344a81b3679696bda7aa5c0672de96e1f491dae504305e83159ab3
 
 importers:
 
@@ -133,7 +135,7 @@ importers:
         version: 3.4.3
       '@file-viewer/renderer-spreadsheet':
         specifier: 3.4.3
-        version: 3.4.3
+        version: 3.4.3(patch_hash=58b032f9d6ff97b21fc0481a5ce5050e2b016c85b2854c9a9bc2f92da3ed026b)
       '@file-viewer/renderer-word':
         specifier: 3.4.3
         version: 3.4.3
@@ -6896,13 +6898,13 @@ snapshots:
       '@file-viewer/renderer-ppt': 3.4.3
       '@file-viewer/renderer-pptx': 3.4.3
 
-  '@file-viewer/renderer-spreadsheet@3.4.3':
+  '@file-viewer/renderer-spreadsheet@3.4.3(patch_hash=58b032f9d6ff97b21fc0481a5ce5050e2b016c85b2854c9a9bc2f92da3ed026b)':
     dependencies:
       '@file-viewer/core': 3.4.3
       '@xmldom/xmldom': 0.9.12
       e-virt-table: 1.4.18
       jszip: 3.10.2
-      styled-exceljs: 0.21.7
+      styled-exceljs: 0.21.7(patch_hash=f9f3ef345f344a81b3679696bda7aa5c0672de96e1f491dae504305e83159ab3)
       tinycolor2: 1.6.0
       utif: 3.1.0
 
@@ -11837,7 +11839,7 @@ snapshots:
     dependencies:
       inline-style-parser: 0.2.7
 
-  styled-exceljs@0.21.7: {}
+  styled-exceljs@0.21.7(patch_hash=f9f3ef345f344a81b3679696bda7aa5c0672de96e1f491dae504305e83159ab3): {}
 
   stylis@4.4.0: {}
 
