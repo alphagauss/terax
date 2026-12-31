@@ -5,6 +5,8 @@
  * 预览关闭、中止或切换时直接移除 iframe，确保所属 Worker 与解析缓存立即释放。
  */
 
+import type { PreviewBinaryLoadResult } from "./binaryLoader";
+import { resolveFileViewerGroup } from "./fileViewerGroups";
 import type { ViewerThemeTokens } from "./viewerTheme";
 
 const MAX_CONCURRENT_PARSES = 2;
@@ -59,147 +61,153 @@ export type MountedFileViewerFrame = {
 type MountOptions = {
   container: HTMLElement;
   filename: string;
-  buffer: ArrayBuffer;
+  loadSource: () => Promise<PreviewBinaryLoadResult>;
   locale: string;
   theme: "light" | "dark";
   tokens: ViewerThemeTokens;
   signal: AbortSignal;
 };
 
+type SourceFailure = Exclude<PreviewBinaryLoadResult, { kind: "ok" }>;
+type MountResult =
+  | { kind: "ready"; mounted: MountedFileViewerFrame }
+  | SourceFailure;
+
 /**
- * 挂载隔离预览 iframe 并等待文档渲染完成。
- *
- * 内部复制一份 ArrayBuffer 转移给 iframe，不会分离调用方持有的原始缓冲区。
+ * 并行初始化隔离预览和读取文档，完成后将原始缓冲区的所有权转给 iframe。
  */
 export async function mountFileViewerFrame({
   container,
   filename,
-  buffer,
+  loadSource,
   locale,
   theme,
   tokens,
   signal,
-}: MountOptions): Promise<MountedFileViewerFrame> {
-  const release = await acquireParseSlot(signal);
-  try {
-    if (signal.aborted) {
-      throw signal.reason ?? new DOMException("Aborted", "AbortError");
-    }
+}: MountOptions): Promise<MountResult> {
+  signal.throwIfAborted();
+  const iframe = document.createElement("iframe");
+  iframe.title = `File preview - ${filename}`;
+  const group = resolveFileViewerGroup(filename);
+  iframe.src = group ? `${FRAME_URL}#${group}` : FRAME_URL;
+  iframe.className = "block h-full w-full border-0 bg-background";
+  // 搜索栏使用 form submit 触发检索，必须开放 allow-forms。
+  iframe.setAttribute(
+    "sandbox",
+    "allow-scripts allow-same-origin allow-forms allow-downloads allow-modals",
+  );
 
-    const frame = await new Promise<HTMLIFrameElement>((resolve, reject) => {
-      const iframe = document.createElement("iframe");
-      iframe.title = `File preview - ${filename}`;
-      iframe.src = FRAME_URL;
-      iframe.className = "block h-full w-full border-0 bg-background";
-      // 搜索栏使用 form submit 触发检索，必须开放 allow-forms。
-      iframe.setAttribute(
-        "sandbox",
-        "allow-scripts allow-same-origin allow-forms allow-downloads allow-modals",
+  const dispose = () => {
+    signal.removeEventListener("abort", dispose);
+    iframe.remove();
+  };
+  const mounted: MountedFileViewerFrame = {
+    setTheme: (nextTheme, nextTokens) => {
+      iframe.contentWindow?.postMessage(
+        {
+          type: "terax-file-viewer-theme",
+          theme: nextTheme,
+          tokens: nextTokens,
+        },
+        location.origin,
       );
+    },
+    dispose,
+  };
 
-      let settled = false;
-      let postedOpen = false;
+  return new Promise<MountResult>((resolve, reject) => {
+    let settled = false;
+    let frameReady = false;
+    let buffer: ArrayBuffer | undefined;
+    let releaseSlot: (() => void) | undefined;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-      const sendOpen = () => {
-        if (postedOpen || signal.aborted) return;
-        const targetWindow = iframe.contentWindow;
-        if (!targetWindow) return;
-        postedOpen = true;
-        const copy = buffer.slice(0);
-        targetWindow.postMessage(
-          {
-            type: "terax-file-viewer-open",
-            filename,
-            buffer: copy,
-            locale,
-            theme,
-            tokens,
-          },
-          location.origin,
-          [copy],
-        );
-      };
-
-      const cleanupListeners = () => {
-        clearTimeout(timeoutId);
-        window.removeEventListener("message", onMessage);
-        signal.removeEventListener("abort", onAbort);
-      };
-
-      const fail = (error: unknown) => {
-        if (settled) return;
-        settled = true;
-        cleanupListeners();
-        iframe.remove();
-        reject(error instanceof Error ? error : new Error(String(error)));
-      };
-
-      const onAbort = () => {
-        fail(signal.reason ?? new DOMException("Aborted", "AbortError"));
-      };
-
-      const onMessage = (event: MessageEvent) => {
-        if (
-          event.source !== iframe.contentWindow ||
-          event.origin !== location.origin
-        ) {
-          return;
-        }
-        const data = event.data;
-        if (!data || typeof data !== "object") return;
-        if (data.type === "terax-file-viewer-ready") {
-          sendOpen();
-          return;
-        }
-        if (data.type === "terax-file-viewer-error") {
-          fail(new Error(String(data.message || "Preview failed")));
-          return;
-        }
-        if (data.type === "terax-file-viewer-loaded") {
-          if (settled) return;
-          settled = true;
-          cleanupListeners();
-          resolve(iframe);
-        }
-      };
-
-      const timeoutId = setTimeout(
+    const cleanup = () => {
+      settled = true;
+      buffer = undefined;
+      clearTimeout(timeoutId);
+      window.removeEventListener("message", onMessage);
+      signal.removeEventListener("abort", onAbort);
+      releaseSlot?.();
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      cleanup();
+      dispose();
+      reject(error);
+    };
+    const onAbort = () => fail(signal.reason);
+    const startTimeout = () => {
+      timeoutId = setTimeout(
         () => fail(new Error("Preview timed out")),
         PARSE_TIMEOUT_MS,
       );
-
-      window.addEventListener("message", onMessage);
-      signal.addEventListener("abort", onAbort, { once: true });
-      iframe.addEventListener("load", sendOpen, { once: true });
-
-      container.replaceChildren(iframe);
-      if (signal.aborted) onAbort();
-    });
-
-    const handle: MountedFileViewerFrame = {
-      setTheme: (nextTheme, nextTokens) => {
-        frame.contentWindow?.postMessage(
-          {
-            type: "terax-file-viewer-theme",
-            theme: nextTheme,
-            tokens: nextTokens,
-          },
-          location.origin,
-        );
-      },
-      dispose: () => {
-        frame.remove();
-      },
     };
 
-    if (signal.aborted) {
-      handle.dispose();
-      throw signal.reason ?? new DOMException("Aborted", "AbortError");
-    }
+    const sendOpen = async () => {
+      if (settled || !frameReady || !buffer) return;
+      const source = buffer;
+      buffer = undefined;
+      clearTimeout(timeoutId);
+      // 等待文件或 iframe 时不占用解析名额。
+      const release = await acquireParseSlot(signal);
+      if (settled) {
+        release();
+        return;
+      }
+      releaseSlot = release;
+      startTimeout();
+      iframe.contentWindow?.postMessage(
+        {
+          type: "terax-file-viewer-open",
+          filename,
+          buffer: source,
+          locale,
+          theme,
+          tokens,
+        },
+        location.origin,
+        [source],
+      );
+    };
 
-    signal.addEventListener("abort", () => handle.dispose(), { once: true });
-    return handle;
-  } finally {
-    release();
-  }
+    const onMessage = (event: MessageEvent) => {
+      if (
+        event.source !== iframe.contentWindow ||
+        event.origin !== location.origin
+      )
+        return;
+      const data = event.data;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "terax-file-viewer-ready") {
+        frameReady = true;
+        void sendOpen().catch(fail);
+      } else if (data.type === "terax-file-viewer-error") {
+        fail(new Error(String(data.message || "Preview failed")));
+      } else if (data.type === "terax-file-viewer-loaded" && releaseSlot) {
+        cleanup();
+        signal.addEventListener("abort", dispose, { once: true });
+        resolve({ kind: "ready", mounted });
+      }
+    };
+
+    window.addEventListener("message", onMessage);
+    signal.addEventListener("abort", onAbort, { once: true });
+    container.replaceChildren(iframe);
+
+    void loadSource()
+      .then(async (source) => {
+        if (settled) return;
+        if (source.kind !== "ok") {
+          cleanup();
+          dispose();
+          resolve(source);
+          return;
+        }
+        buffer = source.buffer;
+        if (!frameReady) startTimeout();
+        await sendOpen();
+      })
+      .catch(fail);
+  });
 }

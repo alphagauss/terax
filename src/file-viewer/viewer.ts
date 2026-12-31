@@ -72,6 +72,13 @@ const RENDERER_LOADERS: Record<FileViewerGroupId, RendererLoader> = {
   image: async () => (await import("@file-viewer/renderer-image")).default,
 };
 
+// 宿主在读取文件时已挂载 iframe，只传入渲染分组即可提前加载对应模块。
+const preloadGroup = location.hash.slice(1);
+const preloadRenderer = Object.entries(RENDERER_LOADERS).find(
+  ([group]) => group === preloadGroup,
+)?.[1];
+const preloadedRenderer = preloadRenderer?.().catch(() => undefined);
+
 let viewer: ViewerInstance | null = null;
 let currentTheme: ThemeMode = "dark";
 let currentTokens: ViewerThemeTokens | undefined;
@@ -539,7 +546,9 @@ async function openDocument(message: OpenMessage): Promise<void> {
       throw new Error(`Unsupported file format: ${ext}`);
     }
 
-    const renderer = await RENDERER_LOADERS[group]();
+    const renderer =
+      (group === preloadGroup ? await preloadedRenderer : undefined) ??
+      (await RENDERER_LOADERS[group]());
     const container = document.getElementById("viewer");
     if (!container) {
       throw new Error("Viewer mount container missing");

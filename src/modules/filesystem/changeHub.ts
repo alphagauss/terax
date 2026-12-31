@@ -175,11 +175,12 @@ function ensureLifecycle(): void {
   });
 }
 
-/** 订阅一个前台文件，并在监听建立后校验一次磁盘版本。 */
+/** 订阅一个前台文件。需要在监听建立后才进行首次读取时，可单独传入 onReady。 */
 export function subscribeActiveFile(
   workspace: WorkspaceEnv,
   path: string,
   listener: Listener,
+  onReady: Listener = listener,
 ): () => void {
   ensureEvents(workspace);
   ensureLifecycle();
@@ -192,7 +193,7 @@ export function subscribeActiveFile(
 
   // watcher 命令已进入串行队列；随后校验可覆盖订阅前和注册过程中的变化。
   watchQueue = watchQueue.then(() => {
-    if (active) listener();
+    if (active) onReady();
   });
 
   return () => {

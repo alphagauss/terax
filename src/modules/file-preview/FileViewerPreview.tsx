@@ -24,6 +24,7 @@ import {
   loadPreviewBinary,
   PREVIEW_BINARY_DEFAULT_BYTES,
   PREVIEW_BINARY_FORCE_BYTES,
+  type PreviewBinaryLoadResult,
 } from "./binaryLoader";
 import { type MountedFileViewerFrame, mountFileViewerFrame } from "./frameHost";
 import { readTeraxViewerThemeTokens } from "./viewerTheme";
@@ -66,6 +67,7 @@ export function FileViewerPreview({
 
   const hostRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<MountedFileViewerFrame | null>(null);
+  const watchReadyRef = useRef<Promise<void> | null>(null);
   const themeRef = useRef(resolvedMode);
   themeRef.current = resolvedMode;
   const localeRef = useRef(i18n.language);
@@ -75,14 +77,14 @@ export function FileViewerPreview({
 
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
-  const [forceOpen, setForceOpen] = useState(false);
+  const [forcedPath, setForcedPath] = useState<string | null>(null);
 
   const filename = path.split(/[/\\]/).pop() ?? path;
   const canOpenExternally = showExternalOpen && workspace.kind === "local";
 
   useEffect(() => {
     void path;
-    setForceOpen(false);
+    setForcedPath(null);
   }, [path]);
 
   const handleOpenExternal = () => {
@@ -91,12 +93,30 @@ export function FileViewerPreview({
     });
   };
 
-  // 工作区文件在外部被修改时（如 AI 工具重写文档），刷新当前二进制预览。
+  // 首次读取等监听建立，覆盖注册前的修改，同时避免注册回调取消正在进行的读取。
   useEffect(() => {
     if (!visible || textContent !== undefined) return;
-    return subscribeActiveFile(workspace, path, () => {
-      setReloadToken((count) => count + 1);
+    let finishRegistration!: () => void;
+    watchReadyRef.current = new Promise<void>((resolve) => {
+      finishRegistration = resolve;
     });
+    let ready = false;
+    const unsubscribe = subscribeActiveFile(
+      workspace,
+      path,
+      () => {
+        if (ready) setReloadToken((count) => count + 1);
+      },
+      () => {
+        ready = true;
+        finishRegistration();
+      },
+    );
+    return () => {
+      unsubscribe();
+      watchReadyRef.current = null;
+      finishRegistration();
+    };
   }, [path, textContent, visible, workspace]);
 
   // 任何主题切换（明暗/内置/自定义主题）均等待根 CSS 变量落盘后原地同步，不触发整页重载。
@@ -112,94 +132,87 @@ export function FileViewerPreview({
     return () => cancelAnimationFrame(frameId);
   }, [customThemes, resolvedMode, themeId]);
 
+  const maxBytes =
+    forcedPath === path
+      ? PREVIEW_BINARY_FORCE_BYTES
+      : PREVIEW_BINARY_DEFAULT_BYTES;
+
   useEffect(() => {
     void reloadToken;
-    if (!visible) {
-      taskRef.current.cancel();
-      frameRef.current?.dispose();
-      frameRef.current = null;
-      return;
-    }
+    if (!visible) return;
 
     const container = hostRef.current;
     if (!container) return;
+    const watchReady = watchReadyRef.current;
 
     let disposed = false;
     setStatus({ kind: "loading" });
 
-    const maxBytes = forceOpen
-      ? PREVIEW_BINARY_FORCE_BYTES
-      : PREVIEW_BINARY_DEFAULT_BYTES;
-
     void taskRef.current
       .run(
-        async ({ signal, reportProgress }) => {
-          let buffer: ArrayBuffer;
-          if (textContent !== undefined) {
-            const encoded = new TextEncoder().encode(textContent);
-            buffer = encoded.buffer.slice(
-              encoded.byteOffset,
-              encoded.byteOffset + encoded.byteLength,
-            );
-          } else {
-            reportProgress(t("readingFile"));
-            const loaded = await loadPreviewBinary(
-              path,
-              workspace,
-              signal,
-              maxBytes,
-            );
-            if (signal.aborted) return { outcome: "aborted" as const };
-            if (loaded.kind === "toolarge") {
-              return { outcome: "toolarge" as const, loaded };
-            }
-            if (loaded.kind === "error") {
-              throw new Error(loaded.message);
-            }
-            buffer = loaded.buffer;
-          }
-
-          if (signal.aborted) return { outcome: "aborted" as const };
-          reportProgress(
-            t("renderingDocument", { size: formatBytes(buffer.byteLength) }),
-          );
-
-          const mounted = await mountFileViewerFrame({
+        ({ signal, reportProgress }) =>
+          mountFileViewerFrame({
             container,
             filename,
-            buffer,
+            loadSource: async () => {
+              let source: PreviewBinaryLoadResult;
+              if (textContent === undefined) {
+                await watchReady;
+                signal.throwIfAborted();
+                reportProgress(t("readingFile"));
+                source = await loadPreviewBinary(
+                  path,
+                  workspace,
+                  signal,
+                  maxBytes,
+                );
+              } else {
+                const buffer = new TextEncoder().encode(textContent).buffer;
+                source = { kind: "ok", buffer, size: buffer.byteLength };
+              }
+              if (source.kind === "ok") {
+                reportProgress(
+                  t("renderingDocument", { size: formatBytes(source.size) }),
+                );
+              }
+              return source;
+            },
             locale: localeRef.current || "en",
             theme: themeRef.current,
             tokens: readTeraxViewerThemeTokens(themeRef.current),
             signal,
-          });
-
-          if (signal.aborted || disposed) {
-            mounted.dispose();
-            return { outcome: "aborted" as const };
-          }
-          return { outcome: "ready" as const, mounted };
-        },
+          }),
         { label: loadingLabelRef.current, cancelDelayMs: 1200 },
       )
       .then((result) => {
-        if (disposed) return;
+        if (disposed) {
+          if (result.status === "completed" && result.value.kind === "ready") {
+            result.value.mounted.dispose();
+          }
+          return;
+        }
         if (result.status === "cancelled") {
           frameRef.current?.dispose();
           frameRef.current = null;
           setStatus({ kind: "cancelled" });
           return;
         }
-        if (result.value.outcome === "toolarge") {
-          const { size, limit, canForce } = result.value.loaded;
+        if (result.value.kind === "toolarge") {
+          const { size, limit, canForce } = result.value;
           setStatus({ kind: "toolarge", size, limit, canForce });
           return;
         }
-        if (result.value.outcome === "ready") {
-          frameRef.current?.dispose();
-          frameRef.current = result.value.mounted;
-          setStatus({ kind: "ready" });
+        if (result.value.kind === "error") {
+          setStatus({ kind: "error", message: result.value.message });
+          return;
         }
+        frameRef.current?.dispose();
+        frameRef.current = result.value.mounted;
+        frameRef.current.setTheme(
+          themeRef.current,
+          readTeraxViewerThemeTokens(themeRef.current),
+        );
+        setStatus({ kind: "ready" });
       })
       .catch((error) => {
         if (disposed) return;
@@ -217,7 +230,7 @@ export function FileViewerPreview({
     };
   }, [
     filename,
-    forceOpen,
+    maxBytes,
     path,
     reloadToken,
     t,
@@ -301,10 +314,7 @@ export function FileViewerPreview({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => {
-                  setForceOpen(true);
-                  setReloadToken((count) => count + 1);
-                }}
+                onClick={() => setForcedPath(path)}
               >
                 {t("openAnyway")}
               </Button>

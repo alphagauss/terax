@@ -9,11 +9,70 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import tauriConfig from "../../../src-tauri/tauri.conf.json";
+import type { PreviewBinaryLoadResult } from "./binaryLoader";
 import { mountFileViewerFrame } from "./frameHost";
 import { readTeraxViewerThemeTokens } from "./viewerTheme";
 
+const tokens = readTeraxViewerThemeTokens("dark");
+
+function mountWhileReading() {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const iframe = document.createElement("iframe");
+  const target = { postMessage: vi.fn() };
+  let frameUrl = "";
+  // 拦截导航，避免 happy-dom 发起网络请求。
+  Object.defineProperties(iframe, {
+    src: {
+      get: () => "",
+      set: (url: string) => {
+        frameUrl = url;
+      },
+    },
+    contentWindow: { value: target },
+  });
+  vi.spyOn(document, "createElement").mockReturnValueOnce(iframe);
+  let finishRead!: (result: PreviewBinaryLoadResult) => void;
+  const reading = new Promise<PreviewBinaryLoadResult>((resolve) => {
+    finishRead = resolve;
+  });
+  const loadSource = vi.fn(() => reading);
+  const controller = new AbortController();
+  const result = mountFileViewerFrame({
+    container,
+    filename: "sample.docx",
+    loadSource,
+    locale: "zh-CN",
+    theme: "dark",
+    tokens,
+    signal: controller.signal,
+  });
+  const buffer = new ArrayBuffer(4);
+  return {
+    iframe,
+    frameUrl: () => frameUrl,
+    buffer,
+    result,
+    loadSource,
+    postMessage: target.postMessage,
+    send(type: string) {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type },
+          origin: location.origin,
+          source: target as unknown as MessageEventSource,
+        }),
+      );
+    },
+    finishRead: () =>
+      finishRead({ kind: "ok", buffer, size: buffer.byteLength }),
+    cancel: () => controller.abort(),
+  };
+}
+
 describe("mountFileViewerFrame", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     document.body.replaceChildren();
   });
 
@@ -22,113 +81,77 @@ describe("mountFileViewerFrame", () => {
       .split(";")
       .map((directive) => directive.trim())
       .filter((directive) => directive.startsWith("frame-ancestors"));
-
     expect(frameAncestors).toEqual(["frame-ancestors 'self'"]);
   });
 
-  it("mounts iframe with allow-forms and allow-downloads while keeping top navigation blocked", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const controller = new AbortController();
-    const buffer = new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer;
-    const tokens = readTeraxViewerThemeTokens("dark");
+  it.each(["frame", "file"])(
+    "transfers the buffer once when the %s is ready first",
+    async (first) => {
+      const preview = mountWhileReading();
+      try {
+        expect(preview.loadSource).toHaveBeenCalledOnce();
+        if (first === "frame") {
+          expect(preview.frameUrl()).toBe("/file-viewer/frame.html#word");
+          expect(preview.iframe.getAttribute("sandbox")?.split(/\s+/)).toEqual([
+            "allow-scripts",
+            "allow-same-origin",
+            "allow-forms",
+            "allow-downloads",
+            "allow-modals",
+          ]);
+          preview.send("terax-file-viewer-ready");
+        } else {
+          preview.finishRead();
+          await Promise.resolve();
+        }
+        expect(preview.postMessage).not.toHaveBeenCalled();
+        if (first === "frame") preview.finishRead();
+        preview.send("terax-file-viewer-ready");
+        await vi.waitFor(() =>
+          expect(preview.postMessage).toHaveBeenCalledOnce(),
+        );
+        const [message, origin, transfer] = preview.postMessage.mock.calls[0];
+        expect(message.type).toBe("terax-file-viewer-open");
+        expect(origin).toBe(location.origin);
+        expect(message.buffer).toBe(preview.buffer);
+        expect(transfer[0]).toBe(preview.buffer);
+        preview.send("terax-file-viewer-loaded");
+        const result = await preview.result;
+        expect(result.kind).toBe("ready");
+        if (result.kind !== "ready") return;
+        result.mounted.setTheme("light", tokens);
+        expect(preview.postMessage.mock.calls[1]?.[0]).toMatchObject({
+          type: "terax-file-viewer-theme",
+          theme: "light",
+        });
+      } finally {
+        preview.cancel();
+      }
+      expect(preview.iframe.isConnected).toBe(false);
+    },
+  );
 
-    // 拦截 iframe 的 src 赋值，避免 happy-dom 在单测环境发起真实网络请求。
-    const origCreateElement = document.createElement.bind(document);
-    let capturedSrc = "";
-    const fakeWindow = {
-      postMessage: vi.fn(),
-    };
-    const createSpy = vi
-      .spyOn(document, "createElement")
-      .mockImplementation(
-        (tagName: string, options?: ElementCreationOptions) => {
-          const el = origCreateElement(tagName, options);
-          if (tagName.toLowerCase() === "iframe") {
-            Object.defineProperty(el, "src", {
-              // 返回空串避免 happy-dom 在挂载 iframe 时发起真实网络请求。
-              get: () => "",
-              set: (value: string) => {
-                capturedSrc = value;
-              },
-              configurable: true,
-            });
-            Object.defineProperty(el, "contentWindow", {
-              value: fakeWindow,
-              configurable: true,
-            });
-          }
-          return el;
-        },
-      );
-
+  it("allows reads beyond the parse limit and discards late data after cancellation", async () => {
+    const previews = Array.from({ length: 3 }, mountWhileReading);
+    const results = Promise.allSettled(
+      previews.map((preview) => preview.result),
+    );
     try {
-      const mountPromise = mountFileViewerFrame({
-        container,
-        filename: "sample.docx",
-        buffer,
-        locale: "zh-CN",
-        theme: "dark",
-        tokens,
-        signal: controller.signal,
-      });
-
-      // 等待 acquireParseSlot 微任务完成后再检查已挂载的 iframe。
-      await Promise.resolve();
-
-      const iframe = container.querySelector("iframe");
-      expect(iframe).not.toBeNull();
-      if (!iframe) return;
-
-      expect(capturedSrc).toBe("/file-viewer/frame.html");
-      const sandboxTokens = (iframe.getAttribute("sandbox") ?? "").split(/\s+/);
-      expect(sandboxTokens).toContain("allow-scripts");
-      expect(sandboxTokens).toContain("allow-same-origin");
-      expect(sandboxTokens).toContain("allow-forms");
-      expect(sandboxTokens).toContain("allow-downloads");
-      expect(sandboxTokens).toContain("allow-modals");
-      expect(
-        sandboxTokens.some((token) => token.startsWith("allow-top-navigation")),
-      ).toBe(false);
-
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          data: { type: "terax-file-viewer-ready" },
-          origin: location.origin,
-          source: fakeWindow as unknown as MessageEventSource,
-        }),
-      );
-
-      expect(fakeWindow.postMessage).toHaveBeenCalledTimes(1);
-      expect(fakeWindow.postMessage.mock.calls[0]?.[0]).toMatchObject({
-        type: "terax-file-viewer-open",
-        filename: "sample.docx",
-        locale: "zh-CN",
-        theme: "dark",
-      });
-      // 调用方原始缓冲区不得被转移分离。
-      expect(buffer.byteLength).toBe(4);
-
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          data: { type: "terax-file-viewer-loaded" },
-          origin: location.origin,
-          source: fakeWindow as unknown as MessageEventSource,
-        }),
-      );
-
-      const mounted = await mountPromise;
-      mounted.setTheme("light", readTeraxViewerThemeTokens("light"));
-      expect(fakeWindow.postMessage).toHaveBeenCalledTimes(2);
-      expect(fakeWindow.postMessage.mock.calls[1]?.[0]).toMatchObject({
-        type: "terax-file-viewer-theme",
-        theme: "light",
-      });
-
-      mounted.dispose();
-      expect(container.querySelector("iframe")).toBeNull();
+      for (const preview of previews)
+        expect(preview.loadSource).toHaveBeenCalledOnce();
     } finally {
-      createSpy.mockRestore();
+      for (const preview of previews) preview.cancel();
+    }
+    expect((await results).map(({ status }) => status)).toEqual([
+      "rejected",
+      "rejected",
+      "rejected",
+    ]);
+    for (const preview of previews) {
+      preview.finishRead();
+      preview.send("terax-file-viewer-ready");
+      expect(preview.iframe.isConnected).toBe(false);
+      expect(preview.postMessage).not.toHaveBeenCalled();
     }
   });
 });
