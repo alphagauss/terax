@@ -2,27 +2,22 @@
  * 本文件测试跨工作区预览二进制读取、分级上限拦截与「仍要打开」能力判断。
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WorkspaceEnv } from "@/modules/workspace";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   loadPreviewBinary,
-  parseTooLargeError,
   PREVIEW_BINARY_FORCE_BYTES,
+  parseTooLargeError,
 } from "./binaryLoader";
 
 const tauri = vi.hoisted(() => ({
-  convertFileSrc: vi.fn((path: string) => `asset://${path}`),
   invoke: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => tauri);
 
 beforeEach(() => {
-  tauri.convertFileSrc.mockClear();
   tauri.invoke.mockReset();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("binaryLoader", () => {
@@ -34,14 +29,8 @@ describe("binaryLoader", () => {
     expect(parseTooLargeError("permission denied")).toBeNull();
   });
 
-  it("rejects oversized local files before fetching and marks canForce up to 200 MB", async () => {
-    tauri.invoke.mockResolvedValueOnce({
-      size: 80 * 1024 * 1024,
-      mtime: 1,
-      kind: "file",
-    });
-    const fetchSpy = vi.fn();
-    vi.stubGlobal("fetch", fetchSpy);
+  it("maps the native size limit and marks canForce up to 200 MB", async () => {
+    tauri.invoke.mockRejectedValueOnce("FILE_TOO_LARGE:83886080:52428800");
 
     const forceable = await loadPreviewBinary(
       "/tmp/large.pdf",
@@ -56,13 +45,11 @@ describe("binaryLoader", () => {
       limit: 50 * 1024 * 1024,
       canForce: true,
     });
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(tauri.invoke).toHaveBeenCalledOnce();
 
-    tauri.invoke.mockResolvedValueOnce({
-      size: PREVIEW_BINARY_FORCE_BYTES + 1,
-      mtime: 1,
-      kind: "file",
-    });
+    tauri.invoke.mockRejectedValueOnce(
+      `FILE_TOO_LARGE:${PREVIEW_BINARY_FORCE_BYTES + 1}:${PREVIEW_BINARY_FORCE_BYTES}`,
+    );
     const beyondHardLimit = await loadPreviewBinary(
       "/tmp/extreme.pdf",
       { kind: "local" },
@@ -77,55 +64,38 @@ describe("binaryLoader", () => {
     });
   });
 
-  it("loads local binary via asset protocol when available", async () => {
-    const payload = new Uint8Array([1, 2, 3, 4]).buffer;
-    tauri.invoke.mockResolvedValue({ size: 4, mtime: 1, kind: "file" });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        arrayBuffer: async () => payload,
-      }),
-    );
+  it.each<WorkspaceEnv>([
+    { kind: "local" },
+    { kind: "wsl", distro: "Ubuntu" },
+    { kind: "ssh", profileId: "remote" },
+  ])("reads one binary snapshot in the $kind workspace", async (workspace) => {
+    const buffer = new Uint8Array([1, 2, 3, 4]).buffer;
+    tauri.invoke.mockResolvedValueOnce(buffer);
+    const path = "/work/report.docx";
 
-    const result = await loadPreviewBinary("/tmp/doc.pdf", { kind: "local" });
-
-    expect(tauri.convertFileSrc).toHaveBeenCalledWith("/tmp/doc.pdf");
-    expect(result.kind).toBe("ok");
-    if (result.kind === "ok") {
-      expect(result.size).toBe(4);
-    }
-  });
-
-  it("loads SSH binary via raw binary IPC and maps structured too-large errors", async () => {
-    const raw = new Uint8Array([9, 8, 7]).buffer;
-    tauri.invoke.mockResolvedValueOnce(raw);
-
-    const ok = await loadPreviewBinary(
-      "/srv/report.xlsx",
-      { kind: "ssh", profileId: "prod" },
-      undefined,
-      1024,
-    );
-    expect(tauri.invoke).toHaveBeenCalledWith("fs_read_binary_raw", {
-      path: "/srv/report.xlsx",
-      workspace: { kind: "ssh", profileId: "prod" },
+    expect(await loadPreviewBinary(path, workspace, undefined, 1024)).toEqual({
+      kind: "ok",
+      buffer,
+      size: 4,
+    });
+    expect(tauri.invoke).toHaveBeenCalledExactlyOnceWith("fs_read_binary_raw", {
+      path,
+      workspace,
       maxBytes: 1024,
     });
-    expect(ok.kind).toBe("ok");
+  });
 
-    tauri.invoke.mockRejectedValueOnce("FILE_TOO_LARGE:2048:1024");
-    const tooLarge = await loadPreviewBinary(
-      "/srv/huge.xlsx",
-      { kind: "ssh", profileId: "prod" },
-      undefined,
-      1024,
-    );
-    expect(tooLarge).toEqual({
-      kind: "toolarge",
-      size: 2048,
-      limit: 1024,
-      canForce: true,
+  it("skips native reading after cancellation", async () => {
+    expect(
+      await loadPreviewBinary(
+        "/work/report.docx",
+        { kind: "local" },
+        AbortSignal.abort(),
+      ),
+    ).toEqual({
+      kind: "error",
+      message: "Aborted",
     });
+    expect(tauri.invoke).not.toHaveBeenCalled();
   });
 });

@@ -57,19 +57,29 @@ vi.mock("./frameHost", () => ({ mountFileViewerFrame: mocks.mount }));
 
 it("reads once after watch registration and reloads only when the visible file changes", async () => {
   let registerWatch!: () => void;
+  let finishInitialRender!: () => void;
   const registered = new Promise<void>((resolve) => {
     registerWatch = resolve;
+  });
+  const initialRender = new Promise<void>((resolve) => {
+    finishInitialRender = resolve;
   });
   mocks.invoke.mockImplementation(async (command) => {
     if (command === "fs_watch_add") await registered;
   });
   mocks.mount.mockImplementation(
-    async ({ loadSource }: Parameters<typeof mountFileViewerFrame>[0]) => {
+    async ({
+      loadSource,
+      onReadable,
+    }: Parameters<typeof mountFileViewerFrame>[0]) => {
+      const initial = mocks.mount.mock.calls.length === 1;
       await loadSource();
-      return {
-        kind: "ready",
-        mounted: { dispose: mocks.dispose, setTheme: vi.fn() },
-      };
+      const mounted = { dispose: mocks.dispose, setTheme: vi.fn() };
+      if (initial) {
+        onReadable(mounted);
+        await initialRender;
+      }
+      return { kind: "ready", mounted };
     },
   );
 
@@ -88,15 +98,19 @@ it("reads once after watch registration and reloads only when the visible file c
     await act(async () => render(true));
     expect(mocks.mount).toHaveBeenCalledOnce();
     expect(mocks.read).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
 
     await act(async () => {
       notifyChange();
       registerWatch();
     });
     expect(mocks.read).toHaveBeenCalledOnce();
+    expect(container.querySelector('[role="status"]')).toBeNull();
 
     await act(async () => notifyChange());
     expect(mocks.read).toHaveBeenCalledTimes(2);
+    expect(mocks.dispose).toHaveBeenCalledOnce();
+    await act(async () => finishInitialRender());
 
     await act(async () => render(false));
     await act(async () => notifyChange());
@@ -106,6 +120,7 @@ it("reads once after watch registration and reloads only when the visible file c
     expect(mocks.read).toHaveBeenCalledTimes(3);
   } finally {
     registerWatch();
+    finishInitialRender();
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();

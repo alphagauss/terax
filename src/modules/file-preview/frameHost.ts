@@ -66,6 +66,7 @@ type MountOptions = {
   theme: "light" | "dark";
   tokens: ViewerThemeTokens;
   signal: AbortSignal;
+  onReadable: (mounted: MountedFileViewerFrame) => void;
 };
 
 type SourceFailure = Exclude<PreviewBinaryLoadResult, { kind: "ok" }>;
@@ -84,6 +85,7 @@ export async function mountFileViewerFrame({
   theme,
   tokens,
   signal,
+  onReadable,
 }: MountOptions): Promise<MountResult> {
   signal.throwIfAborted();
   const iframe = document.createElement("iframe");
@@ -118,6 +120,7 @@ export async function mountFileViewerFrame({
   return new Promise<MountResult>((resolve, reject) => {
     let settled = false;
     let frameReady = false;
+    let readable = false;
     let buffer: ArrayBuffer | undefined;
     let releaseSlot: (() => void) | undefined;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -184,6 +187,17 @@ export async function mountFileViewerFrame({
         void sendOpen().catch(fail);
       } else if (data.type === "terax-file-viewer-error") {
         fail(new Error(String(data.message || "Preview failed")));
+      } else if (
+        data.type === "terax-file-viewer-readable" &&
+        releaseSlot &&
+        !readable
+      ) {
+        readable = true;
+        try {
+          onReadable(mounted);
+        } catch (error) {
+          fail(error);
+        }
       } else if (data.type === "terax-file-viewer-loaded" && releaseSlot) {
         cleanup();
         signal.addEventListener("abort", dispose, { once: true });

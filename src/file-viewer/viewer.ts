@@ -37,7 +37,8 @@ type ThemeMessage = {
 type IncomingMessage = OpenMessage | ThemeMessage;
 
 type ViewerInstance = ReturnType<typeof mountViewer>;
-type RendererLoader = () => Promise<unknown>;
+type RendererPlugin = typeof import("@file-viewer/renderer-word").default;
+type RendererLoader = () => Promise<RendererPlugin>;
 
 const OVERRIDE_STYLE_ATTR = "data-terax-theme-override";
 
@@ -78,6 +79,61 @@ const preloadRenderer = Object.entries(RENDERER_LOADERS).find(
   ([group]) => group === preloadGroup,
 )?.[1];
 const preloadedRenderer = preloadRenderer?.().catch(() => undefined);
+
+const progressiveGroups = new Set<FileViewerGroupId>([
+  "word",
+  "presentation",
+  "spreadsheet",
+  "ofd",
+  "chm",
+]);
+
+/** 将渲染器的首批内容回调接到统一的文档就绪状态。 */
+function withReadableStatus(
+  renderer: RendererPlugin,
+  group: FileViewerGroupId,
+): RendererPlugin {
+  if (!progressiveGroups.has(group)) return renderer;
+  return {
+    ...renderer,
+    handlers: renderer.handlers?.map(({ rendererId, handler }) => ({
+      rendererId,
+      async handler(buffer, target, type, context) {
+        if (!context?.renderStatus)
+          return handler(buffer, target, type, context);
+        const status = context.renderStatus;
+        let observer: MutationObserver | undefined;
+        const notifyReadable = () => {
+          if (!status.isCurrent()) return;
+          if (
+            group === "word" &&
+            !target.querySelector("section.docx > article")
+          ) {
+            // Word 渲染器也会把部分旧格式转换为 DOCX，并在插入页面前报告排版进度。
+            if (!observer) {
+              observer = new MutationObserver(notifyReadable);
+              observer.observe(target, { childList: true, subtree: true });
+            }
+            return;
+          }
+          observer?.disconnect();
+          status.ready();
+        };
+        try {
+          return await handler(buffer, target, type, {
+            ...context,
+            onProgressiveRender: () => {
+              context.onProgressiveRender?.();
+              notifyReadable();
+            },
+          });
+        } finally {
+          observer?.disconnect();
+        }
+      },
+    })),
+  };
+}
 
 let viewer: ViewerInstance | null = null;
 let currentTheme: ThemeMode = "dark";
@@ -537,6 +593,30 @@ window.addEventListener("pagehide", disposeViewer, { once: true });
 
 async function openDocument(message: OpenMessage): Promise<void> {
   const { filename, buffer, locale, theme, tokens } = message;
+  let readable = false;
+  let loadCompleted = false;
+  let completionSent = false;
+  const notifyReadable = () => {
+    if (!readable) {
+      readable = true;
+      parent.postMessage(
+        { type: "terax-file-viewer-readable" },
+        location.origin,
+      );
+    }
+    if (loadCompleted && !completionSent) {
+      completionSent = true;
+      parent.postMessage({ type: "terax-file-viewer-loaded" }, location.origin);
+    }
+  };
+  const reportFailure = (error: unknown) => {
+    disposeViewer();
+    const messageText = error instanceof Error ? error.message : String(error);
+    parent.postMessage(
+      { type: "terax-file-viewer-error", message: messageText },
+      location.origin,
+    );
+  };
   try {
     applyThemeInPlace(theme, tokens);
 
@@ -567,7 +647,19 @@ async function openDocument(message: OpenMessage): Promise<void> {
       options: {
         rendererMode: "replace",
         autoRenderers: false,
-        renderers: [renderer as never],
+        renderers: [withReadableStatus(renderer, group)],
+        onRenderStatus: (status) => {
+          if (status.scope !== "document") return;
+          if (
+            status.state === "ready" &&
+            (status.readiness === "renderer" || loadCompleted)
+          ) {
+            notifyReadable();
+          }
+          if (status.state === "error" && loadCompleted && !completionSent) {
+            reportFailure(status.error);
+          }
+        },
         theme,
         locale: locale.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US",
         styleIsolation: "shadow",
@@ -627,14 +719,10 @@ async function openDocument(message: OpenMessage): Promise<void> {
 
     // 渲染器完成挂载后再次将覆盖样式表推到 adoptedStyleSheets 末尾，确保优先级最高。
     applyThemeInPlace(currentTheme, currentTokens);
-    parent.postMessage({ type: "terax-file-viewer-loaded" }, location.origin);
+    loadCompleted = true;
+    if (state.renderStatus?.state !== "loading") notifyReadable();
   } catch (error) {
-    disposeViewer();
-    const messageText = error instanceof Error ? error.message : String(error);
-    parent.postMessage(
-      { type: "terax-file-viewer-error", message: messageText },
-      location.origin,
-    );
+    reportFailure(error);
   }
 }
 

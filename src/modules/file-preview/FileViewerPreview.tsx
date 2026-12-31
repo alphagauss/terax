@@ -148,6 +148,16 @@ export function FileViewerPreview({
     let disposed = false;
     setStatus({ kind: "loading" });
 
+    const showFrame = (mounted: MountedFileViewerFrame) => {
+      if (disposed || frameRef.current === mounted) return;
+      frameRef.current = mounted;
+      mounted.setTheme(
+        themeRef.current,
+        readTeraxViewerThemeTokens(themeRef.current),
+      );
+      setStatus({ kind: "ready" });
+    };
+
     void taskRef.current
       .run(
         ({ signal, reportProgress }) =>
@@ -181,6 +191,7 @@ export function FileViewerPreview({
             theme: themeRef.current,
             tokens: readTeraxViewerThemeTokens(themeRef.current),
             signal,
+            onReadable: showFrame,
           }),
         { label: loadingLabelRef.current, cancelDelayMs: 1200 },
       )
@@ -206,16 +217,12 @@ export function FileViewerPreview({
           setStatus({ kind: "error", message: result.value.message });
           return;
         }
-        frameRef.current?.dispose();
-        frameRef.current = result.value.mounted;
-        frameRef.current.setTheme(
-          themeRef.current,
-          readTeraxViewerThemeTokens(themeRef.current),
-        );
-        setStatus({ kind: "ready" });
+        showFrame(result.value.mounted);
       })
       .catch((error) => {
         if (disposed) return;
+        frameRef.current?.dispose();
+        frameRef.current = null;
         setStatus({
           kind: "error",
           message: error instanceof Error ? error.message : String(error),

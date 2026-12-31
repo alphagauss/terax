@@ -509,8 +509,7 @@ fn classify_bytes(bytes: Vec<u8>, mtime: u64) -> Result<ReadResult, String> {
 }
 
 /// 最多读取上限后的一个额外字节，避免文件在元数据检查后增长导致无界分配。
-fn read_local_bounded(path: &Path, limit: u64, size_hint: u64) -> std::io::Result<Vec<u8>> {
-    let file = fs::File::open(path)?;
+fn read_local_bounded(file: &fs::File, limit: u64, size_hint: u64) -> std::io::Result<Vec<u8>> {
     let capacity = size_hint.min(limit).min(1024 * 1024) as usize;
     let mut bytes = Vec::with_capacity(capacity);
     file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
@@ -538,10 +537,12 @@ fn read_file_sync(p: &Path, force: bool) -> Result<ReadResult, String> {
         });
     }
 
-    let bytes = read_local_bounded(p, limit, size).map_err(|e| {
-        log::debug!("fs_read_file read({}) failed: {e}", p.display());
-        e.to_string()
-    })?;
+    let bytes = fs::File::open(p)
+        .and_then(|file| read_local_bounded(&file, limit, size))
+        .map_err(|e| {
+            log::debug!("fs_read_file read({}) failed: {e}", p.display());
+            e.to_string()
+        })?;
 
     if bytes.len() as u64 > limit {
         let metadata = fs::metadata(p).unwrap_or(meta);
@@ -558,19 +559,28 @@ fn read_file_sync(p: &Path, force: bool) -> Result<ReadResult, String> {
 }
 
 fn read_binary_sync_bounded(p: &Path, limit: u64) -> Result<BinaryReadResult, String> {
-    let meta = std::fs::metadata(p).map_err(|e| {
+    // 大小检查和读取针对同一个已打开的文件，外部替换路径时不会切到另一个文件。
+    let file = fs::File::open(p).map_err(|e| {
+        log::debug!("fs_read_binary open({}) failed: {e}", p.display());
+        e.to_string()
+    })?;
+    let meta = file.metadata().map_err(|e| {
         log::debug!("fs_read_binary stat({}) failed: {e}", p.display());
         e.to_string()
     })?;
     if meta.len() > limit {
         return Err(format!("FILE_TOO_LARGE:{}:{limit}", meta.len()));
     }
-    let bytes = read_local_bounded(p, limit, meta.len()).map_err(|e| {
+    let bytes = read_local_bounded(&file, limit, meta.len()).map_err(|e| {
         log::debug!("fs_read_binary read({}) failed: {e}", p.display());
         e.to_string()
     })?;
     if bytes.len() as u64 > limit {
-        return Err(format!("FILE_TOO_LARGE:{}:{limit}", bytes.len()));
+        let size = file
+            .metadata()
+            .map_or(0, |metadata| metadata.len())
+            .max(bytes.len() as u64);
+        return Err(format!("FILE_TOO_LARGE:{size}:{limit}"));
     }
     Ok(BinaryReadResult {
         size: bytes.len() as u64,
@@ -1384,6 +1394,27 @@ mod tests {
         assert_eq!(result.size, expected.len() as u64);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn binary_preview_releases_its_source_for_exclusive_access() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preview.bin");
+        fs::write(&path, b"original").unwrap();
+        let snapshot = read_binary_sync_bounded(&path, 32).unwrap();
+
+        // Windows 的独占打开会拒绝已有的文件句柄，即使已有句柄允许共享写入。
+        let mut writer = fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        writer.write_all(b"new version").unwrap();
+        assert_eq!(snapshot.bytes, b"original");
+    }
+
     #[test]
     fn force_lifts_the_default_size_limit() {
         let dir = tempfile::tempdir().unwrap();
@@ -1405,7 +1436,8 @@ mod tests {
         let target = dir.path().join("growing.txt");
         std::fs::write(&target, b"0123456789").unwrap();
 
-        let bytes = read_local_bounded(&target, 4, 10).unwrap();
+        let file = fs::File::open(&target).unwrap();
+        let bytes = read_local_bounded(&file, 4, 10).unwrap();
 
         assert_eq!(bytes, b"01234");
     }

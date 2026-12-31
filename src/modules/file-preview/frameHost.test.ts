@@ -38,6 +38,7 @@ function mountWhileReading() {
   });
   const loadSource = vi.fn(() => reading);
   const controller = new AbortController();
+  const onReadable = vi.fn();
   const result = mountFileViewerFrame({
     container,
     filename: "sample.docx",
@@ -46,6 +47,7 @@ function mountWhileReading() {
     theme: "dark",
     tokens,
     signal: controller.signal,
+    onReadable,
   });
   const buffer = new ArrayBuffer(4);
   return {
@@ -54,6 +56,7 @@ function mountWhileReading() {
     buffer,
     result,
     loadSource,
+    onReadable,
     postMessage: target.postMessage,
     send(type: string) {
       window.dispatchEvent(
@@ -115,6 +118,11 @@ describe("mountFileViewerFrame", () => {
         expect(origin).toBe(location.origin);
         expect(message.buffer).toBe(preview.buffer);
         expect(transfer[0]).toBe(preview.buffer);
+        if (first === "frame") {
+          preview.send("terax-file-viewer-readable");
+          preview.send("terax-file-viewer-readable");
+          expect(preview.onReadable).toHaveBeenCalledOnce();
+        }
         preview.send("terax-file-viewer-loaded");
         const result = await preview.result;
         expect(result.kind).toBe("ready");
@@ -130,6 +138,25 @@ describe("mountFileViewerFrame", () => {
       expect(preview.iframe.isConnected).toBe(false);
     },
   );
+
+  it("removes an already readable frame when background rendering fails", async () => {
+    const preview = mountWhileReading();
+    const rejected = expect(preview.result).rejects.toThrow("Preview failed");
+    try {
+      preview.finishRead();
+      preview.send("terax-file-viewer-ready");
+      await vi.waitFor(() =>
+        expect(preview.postMessage).toHaveBeenCalledOnce(),
+      );
+      preview.send("terax-file-viewer-readable");
+      expect(preview.onReadable).toHaveBeenCalledOnce();
+      preview.send("terax-file-viewer-error");
+      await rejected;
+      expect(preview.iframe.isConnected).toBe(false);
+    } finally {
+      preview.cancel();
+    }
+  });
 
   it("allows reads beyond the parse limit and discards late data after cancellation", async () => {
     const previews = Array.from({ length: 3 }, mountWhileReading);
